@@ -1,0 +1,142 @@
+name: Signed draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag for the draft release, for example v0.1.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses >/dev/null
+      - name: Install pinned Android packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify public source boundaries
+        run: python3 scripts/verify_public_source.py
+      - name: Install pinned PocketBase
+        run: bash scripts/pocketbase-install.sh
+      - name: Run backend integration tests
+        run: bash scripts/backend-test.sh
+      - name: Run Android verification
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
+
+  draft-release:
+    name: Sign and create draft release
+    if: github.repository == 'makaiqi8/EAT'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses >/dev/null
+      - name: Install pinned Android packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Check signing secrets without printing them
+        env:
+          EAT_UPLOAD_KEYSTORE_BASE64: ${{ secrets.EAT_UPLOAD_KEYSTORE_BASE64 }}
+          EAT_UPLOAD_STORE_PASSWORD: ${{ secrets.EAT_UPLOAD_STORE_PASSWORD }}
+          EAT_UPLOAD_KEY_ALIAS: ${{ secrets.EAT_UPLOAD_KEY_ALIAS }}
+          EAT_UPLOAD_KEY_PASSWORD: ${{ secrets.EAT_UPLOAD_KEY_PASSWORD }}
+        run: |
+          for name in EAT_UPLOAD_KEYSTORE_BASE64 EAT_UPLOAD_STORE_PASSWORD EAT_UPLOAD_KEY_ALIAS EAT_UPLOAD_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::$name is missing in the protected release environment."
+              exit 1
+            fi
+          done
+      - name: Decode upload keystore
+        env:
+          EAT_UPLOAD_KEYSTORE_BASE64: ${{ secrets.EAT_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$EAT_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/eat-upload.jks"
+          chmod 600 "$RUNNER_TEMP/eat-upload.jks"
+          echo "EAT_UPLOAD_KEYSTORE_PATH=$RUNNER_TEMP/eat-upload.jks" >> "$GITHUB_ENV"
+      - name: Build signed APK and AAB
+        env:
+          EAT_UPLOAD_STORE_PASSWORD: ${{ secrets.EAT_UPLOAD_STORE_PASSWORD }}
+          EAT_UPLOAD_KEY_ALIAS: ${{ secrets.EAT_UPLOAD_KEY_ALIAS }}
+          EAT_UPLOAD_KEY_PASSWORD: ${{ secrets.EAT_UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+      - name: Verify signed artifacts
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/release/app-release.aab
+      - name: Package checksums
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk "release/EAT-${RELEASE_TAG}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "release/EAT-${RELEASE_TAG}.aab"
+          cd release
+          sha256sum "EAT-${RELEASE_TAG}.apk" "EAT-${RELEASE_TAG}.aab" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Upload signed artifacts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: eat-signed-${{ inputs.tag }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            release/*.apk
+            release/*.aab
+      - name: Create GitHub draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --draft \
+            --title "EAT $RELEASE_TAG" \
+            --notes "Signed release candidate. Review artifacts and provenance before manual Google Play internal-track upload." \
+            release/*
+      - name: Remove temporary upload keystore
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/eat-upload.jks"
