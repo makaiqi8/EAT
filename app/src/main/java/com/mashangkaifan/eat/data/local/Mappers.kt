@@ -86,7 +86,7 @@ fun OrderItemEntity.toCartItem(): CartItem = CartItem(
     specSnapshot = specSnapshot,
     status = status,
 )
-fun CartItem.toEntity(ownerId: String, kitchenId: String): CartItemEntity = CartItemEntity(ownerId, kitchenId, recipeId, quantity)
+fun CartItem.toEntity(ownerId: String, kitchenId: String, gatheringId: String = ""): CartItemEntity = CartItemEntity(ownerId, kitchenId, recipeId, quantity, gatheringId)
 
 fun OrderWithItems.toOrder(): Order = Order(
     id = order.orderId,
@@ -96,10 +96,12 @@ fun OrderWithItems.toOrder(): Order = Order(
     items = items.map { it.toCartItem() },
     createdAt = order.createdAt,
     status = order.status,
-    ownerId = order.ownerId,
+    ownerId = order.submitterId,
+    gatheringId = order.gatheringId,
+    ownerDisplayName = order.ownerDisplayName,
 )
 
-fun Order.toEntity(ownerId: String, kitchenId: String, clientOpId: String): OrderEntity = OrderEntity(
+fun Order.toEntity(ownerId: String, kitchenId: String, clientOpId: String, gatheringId: String = this.gatheringId): OrderEntity = OrderEntity(
     id = batchId,
     orderId = id,
     batchNumber = batchNumber,
@@ -109,6 +111,9 @@ fun Order.toEntity(ownerId: String, kitchenId: String, clientOpId: String): Orde
     clientOpId = clientOpId,
     status = status,
     createdAt = createdAt,
+    gatheringId = gatheringId,
+    submitterId = this.ownerId.ifBlank { ownerId },
+    ownerDisplayName = ownerDisplayName,
 )
 
 fun Order.toItemEntities(recipes: List<Recipe>): List<OrderItemEntity> = items.map { item ->

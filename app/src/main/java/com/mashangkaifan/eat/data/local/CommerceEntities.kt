@@ -1,5 +1,6 @@
 package com.mashangkaifan.eat.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -32,7 +33,7 @@ data class StepEntity(
 
 @Entity(
     tableName = "cart_items",
-    primaryKeys = ["ownerId", "kitchenId", "recipeId"],
+    primaryKeys = ["ownerId", "kitchenId", "gatheringId", "recipeId"],
     foreignKeys = [ForeignKey(RecipeEntity::class, ["id"], ["recipeId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("recipeId")],
 )
@@ -41,11 +42,12 @@ data class CartItemEntity(
     val kitchenId: String,
     val recipeId: String,
     val quantity: Int,
+    @ColumnInfo(defaultValue = "") val gatheringId: String = "",
 )
 
 @Entity(
     tableName = "orders",
-    indices = [Index(value = ["ownerId", "kitchenId"]), Index(value = ["clientOpId"], unique = true), Index("orderId")],
+    indices = [Index(value = ["ownerId", "kitchenId"]), Index(value = ["ownerId", "kitchenId", "gatheringId"]), Index(value = ["clientOpId"], unique = true), Index("orderId")],
 )
 data class OrderEntity(
     @PrimaryKey val id: String,
@@ -59,6 +61,9 @@ data class OrderEntity(
     val createdAt: String,
     val version: Long = 1,
     val deletedAt: String? = null,
+    @ColumnInfo(defaultValue = "") val gatheringId: String = "",
+    @ColumnInfo(defaultValue = "") val submitterId: String = ownerId,
+    @ColumnInfo(defaultValue = "") val ownerDisplayName: String = "",
 )
 
 @Entity(

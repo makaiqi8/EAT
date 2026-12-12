@@ -110,6 +110,31 @@ class MigrationTest {
         }
     }
 
+
+    @Test
+    fun migration6To7PreservesKitchenRowsAndAddsEmptyGatheringScope() {
+        val name = "migration-6-7.db"
+        helper.createDatabase(name, 6).use { db ->
+            db.execSQL("INSERT INTO recipes (id,ownerId,kitchenId,title,description,category,imageRes,minutes,rating,difficulty,tagsJson,status,version,updatedAt,coverUrl,visibility,servings,specsJson,nutritionJson,mustOrder,position,sales) VALUES ('r1','u1','k1','菜','','热菜',1,10,5.0,'简单','[]','PUBLISHED',1,1,'','PRIVATE',1,'[]','{}',0,1,0)")
+            db.execSQL("INSERT INTO cart_items (ownerId,kitchenId,recipeId,quantity) VALUES ('u1','k1','r1',2)")
+            db.execSQL("INSERT INTO orders (id,orderId,batchNumber,pickupCode,ownerId,kitchenId,clientOpId,status,createdAt,version) VALUES ('b1','o1',1,'1000','u1','k1','op-0000001','PENDING','昨天',1)")
+            db.execSQL("INSERT INTO sync_operations (clientOpId,ownerId,kitchenId,payloadJson,status,attempts,createdAt,updatedAt) VALUES ('op-0000001','u1','k1','{}','PENDING',0,1,1)")
+        }
+        helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7).use { db ->
+            db.query("SELECT gatheringId,quantity FROM cart_items WHERE ownerId='u1'").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals("", cursor.getString(0)); assertEquals(2, cursor.getInt(1))
+            }
+            db.query("SELECT gatheringId,submitterId FROM orders WHERE id='b1'").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals("", cursor.getString(0)); assertEquals("u1", cursor.getString(1))
+            }
+            db.query("SELECT gatheringId FROM sync_operations WHERE clientOpId='op-0000001'").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals("", cursor.getString(0))
+            }
+            assertTrue(columnNames(db, "contacts").contains("cacheOwnerId"))
+            assertTrue(columnNames(db, "gathering_recipes").contains("payloadJson"))
+        }
+    }
+
     private fun columnNames(database: androidx.sqlite.db.SupportSQLiteDatabase, table: String): Set<String> =
         database.query("PRAGMA table_info($table)").use { cursor ->
             buildSet {

@@ -68,6 +68,8 @@ data class Order(
     val batchNumber: Int = 1,
     val pickupCode: String = id,
     val ownerId: String = "",
+    val gatheringId: String = "",
+    val ownerDisplayName: String = "",
 ) {
     val itemCount: Int get() = items.sumOf { it.quantity }
 }

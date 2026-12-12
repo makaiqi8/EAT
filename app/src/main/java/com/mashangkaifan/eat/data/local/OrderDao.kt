@@ -9,27 +9,27 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OrderDao {
-    @Query("SELECT * FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
-    fun observeCart(ownerId: String, kitchenId: String): Flow<List<CartItemEntity>>
+    @Query("SELECT * FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId")
+    fun observeCart(ownerId: String, kitchenId: String, gatheringId: String = ""): Flow<List<CartItemEntity>>
 
-    @Query("SELECT * FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND recipeId = :recipeId")
-    suspend fun getCartItem(ownerId: String, kitchenId: String, recipeId: String): CartItemEntity?
+    @Query("SELECT * FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId AND recipeId = :recipeId")
+    suspend fun getCartItem(ownerId: String, kitchenId: String, recipeId: String, gatheringId: String = ""): CartItemEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCartItem(item: CartItemEntity)
 
-    @Query("DELETE FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND recipeId = :recipeId")
-    suspend fun deleteCartItem(ownerId: String, kitchenId: String, recipeId: String)
+    @Query("DELETE FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId AND recipeId = :recipeId")
+    suspend fun deleteCartItem(ownerId: String, kitchenId: String, recipeId: String, gatheringId: String = "")
 
-    @Query("DELETE FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
-    suspend fun clearCart(ownerId: String, kitchenId: String)
+    @Query("DELETE FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId")
+    suspend fun clearCart(ownerId: String, kitchenId: String, gatheringId: String = "")
 
     @Transaction
-    @Query("SELECT * FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND deletedAt IS NULL ORDER BY createdAt DESC")
-    fun observeOrdersWithItems(ownerId: String, kitchenId: String): Flow<List<OrderWithItems>>
+    @Query("SELECT * FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId AND deletedAt IS NULL ORDER BY createdAt DESC")
+    fun observeOrdersWithItems(ownerId: String, kitchenId: String, gatheringId: String = ""): Flow<List<OrderWithItems>>
 
-    @Query("SELECT COUNT(*) FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND deletedAt IS NULL")
-    suspend fun countOrders(ownerId: String, kitchenId: String): Int
+    @Query("SELECT COUNT(*) FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId AND deletedAt IS NULL")
+    suspend fun countOrders(ownerId: String, kitchenId: String, gatheringId: String = ""): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrder(order: OrderEntity)
@@ -37,9 +37,9 @@ interface OrderDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrderItems(items: List<OrderItemEntity>)
 
-    @Query("DELETE FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
-    suspend fun deleteOrders(ownerId: String, kitchenId: String)
+    @Query("DELETE FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId")
+    suspend fun deleteOrders(ownerId: String, kitchenId: String, gatheringId: String = "")
 
-    @Query("DELETE FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND orderId = :orderId")
-    suspend fun deleteOrder(ownerId: String, kitchenId: String, orderId: String)
+    @Query("DELETE FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND gatheringId = :gatheringId AND orderId = :orderId")
+    suspend fun deleteOrder(ownerId: String, kitchenId: String, orderId: String, gatheringId: String = "")
 }
