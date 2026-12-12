@@ -41,6 +41,12 @@ onBootstrap((e) => {
       duration: 600,
     },
     {
+      label: "POST /api/eat/gatherings/join",
+      audience: "@auth",
+      maxRequests: 10,
+      duration: 600,
+    },
+    {
       label: "POST /api/eat/kitchens/",
       audience: "@auth",
       maxRequests: 30,
