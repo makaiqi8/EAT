@@ -54,7 +54,7 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
       - name: Compile Kotlin for analysis
         if: matrix.language == 'java-kotlin'
-        run: ./gradlew --no-daemon :app:compileDebugKotlin
+        run: bash scripts/gradle-with-download-retry.sh :app:compileDebugKotlin
       - name: Analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
