@@ -12,6 +12,8 @@ for ATTEMPT in 1 2 3; do
   fi
 
   if [[ "$ATTEMPT" -eq 3 ]]; then
+    SUMMARY="$(grep -Ei -C 3 'could not resolve|could not GET|failed to download|error:|FAILURE:|exception' "$LOG" | tail -n 30 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed ':a;N;$!ba;s/\n/%0A/g' || true)"
+    echo "::error::Gradle final failure log: ${SUMMARY}"
     exit 1
   fi
 
