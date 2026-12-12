@@ -207,7 +207,7 @@
 
 - 公开仓库：`https://github.com/makaiqi8/EAT`；`main` 为 SL-002 基线 `9f6433239b6432541c4f38dd27c1a0c35d017bca`，未合并 CI/CD 或 SL-003 新工作。
 - `ci/android-devops` 包含可移植构建、公开源码检查、Android／后端 CI、CodeQL、Dependabot、CODEOWNERS 和人工签名 Draft Release；草稿 PR `#1` 仅用于审查。
-- Secret Protection 已启用，Push protection 为 `On`。Dependency graph、Dependabot alerts 和 security updates 现场仍为 `Off`，需要用户手动启用。
+- Secret Protection 已启用，Push protection 为 `On`。Dependency graph、Dependabot alerts 和 security updates 均已现场核验为 `On`。
 
 ### 本地验证
 
@@ -223,7 +223,7 @@
 - 提交 `12529b4` 的 push CI `48943556208`：成功；后端、Android、Artifacts 均成功。
 - 提交 `12529b4` 的 push CodeQL `48943556139`：成功；Java/Kotlin 与 JavaScript/TypeScript 均成功。
 - PR `#1` 的 CodeQL `48943559754`：成功。
-- PR `#1` 的 CI `48943559759`：Android 与后端成功，Dependency review 因 Dependency graph 未启用而失败。启用后需重跑，不把当前 PR 称为全绿。
+- PR `#1` 的 CI `48943559759`：Android 与后端成功，Dependency review 因当时 Dependency graph 未启用而失败。相关开关现已启用，最新文档提交用于重跑完整检查；最终状态以新运行结果为准。
 
 ### 保留缺口
 
