@@ -16,6 +16,8 @@ ROOT_FILES = {
     'HANDOFF.md',
     'HANDOFF_BOOTSTRAP.md',
     'HANDOFF_INVARIANTS.md',
+    'LICENSE',
+    'SECURITY.md',
     'README.md',
     'settings.gradle.kts',
     'build.gradle.kts',
@@ -26,6 +28,7 @@ ROOT_FILES = {
     'app/proguard-rules.pro',
 }
 SOURCE_DIRS = (
+    '.github',
     'app/src',
     'app/schemas',
     'backend/pb_hooks',
