@@ -114,8 +114,12 @@ class AppViewModel @Inject constructor(
     override fun removeMeal(date: String, slot: String) {
         viewModelScope.launch { repository.removeMeal(date, slot) }
     }
-    override suspend fun addRecipe(name: String, description: String, category: String, minutes: Int, difficulty: String, ingredients: List<String>, steps: List<String>) =
+    override suspend fun addRecipe(name: String, description: String, category: String, minutes: Int, difficulty: String, ingredients: List<String>, steps: List<String>): String? = try {
         repository.addRecipe(name, description, category, minutes, difficulty, ingredients, steps)
+    } catch (error: Exception) {
+        repository.showMessage(error.message ?: "菜谱保存失败，请稍后重试")
+        null
+    }
     override suspend fun addFridgeItem(name: String, amount: String): Boolean = repository.addFridgeItem(name, amount)
     override fun toggleFridgeConsumed(id: String) {
         viewModelScope.launch { repository.toggleFridgeConsumed(id) }
