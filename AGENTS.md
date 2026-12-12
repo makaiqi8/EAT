@@ -3,7 +3,7 @@
 ## 1. 项目根与产品边界
 
 - 项目根固定为 `/home/makaiqi/projects/EAT`。所有源码、构建工具、缓存和临时文件只通过 WSL2 内部通道写入，禁止 UNC 路径转义和宿主机环境污染。
-- 原目录不是 Git 仓库。不得擅自 `git init`、提交、推送或改写历史；用户要求时再处理。
+- 公开仓库为 `https://github.com/makaiqi8/EAT`。不得擅自合并 `main`、改写历史或强推；新工作使用功能分支，提交与推送前核对分支和公开源码边界。
 - 包名 `com.mashangkaifan.eat`，目标是家庭／朋友聚餐与饮食记录，不是商业收银、外卖或会员广告平台。
 - 当前 APK 仍是 SL-001 本地持久化原型。账号、共享厨房、聚会和公开内容必须按 `docs/REQUIREMENTS_BASELINE.md` 实现，禁止把旧演示数据称为真实在线能力。
 - 不做价格、金额、支付、菜谱库存、会员、充值、广告、虚拟币、厨房克隆、商业化额度。菜品、分类和成员数量只做统计。
@@ -26,6 +26,7 @@ bash scripts/wsl-toolchain.sh  # 已准备好时跳过
 bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
+- GitHub Actions 的 Android、后端、依赖审查与 CodeQL 配置见 `docs/CI_CD.md`；签名发布只走人工草稿发布，不把未签名构建称为商店包。
 - 不把源码完成等同于编译通过，不把编译通过等同于真机验证通过，不把本地后端等同于云部署。
 - 每次交付分别报告：源码、编译、JVM 测试、后端权限测试、Lint、设备安装／启动、真实交互、未执行缺口。
 - 真机自动化优先读取 UI 层级后点击；需要输入权限时由用户手动开启，不得绕过 `INJECT_EVENTS`。

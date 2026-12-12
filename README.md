@@ -2,6 +2,12 @@
 
 面向家庭成员与朋友聚餐、共享厨房和日常饮食记录的安卓原生应用。首个视觉主题为 3D 果冻质感瓷片。
 
+## 开源与 CI/CD
+
+- 公开仓库：`https://github.com/makaiqi8/EAT`，根目录 `LICENSE` 为 MIT 许可证。
+- Android、PocketBase、依赖审查、CodeQL 与人工签名草稿发布说明见 `docs/CI_CD.md`。
+- 功能分支验证不代表已合并 `main`，本地测试也不替代 GitHub Checks、真机或 Play 验收。
+
 ## 当前状态
 
 - `SL-001` 本地 Room＋Preferences DataStore 持久化原型已完成源码、8 项 JVM 测试、APK 与 Lint 验收；真机重启验收仍待设备重新连接。
@@ -47,7 +53,7 @@ bash scripts/wsl-build.sh :app:connectedDebugAndroidTest
 ```bash
 cd /home/makaiqi/projects/EAT
 bash scripts/pocketbase-install.sh  # 固定 v0.40.6 并核验 SHA-256
-bash scripts/backend-test.sh        # 7 项切片 A 集成测试，无需真机
+bash scripts/backend-test.sh        # 13 项后端集成测试，无需真机
 bash scripts/backend-dev.sh         # 仅监听 127.0.0.1:8090
 ```
 

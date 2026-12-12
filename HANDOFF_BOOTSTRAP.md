@@ -6,3 +6,4 @@ docs/plans/SL-002-account-backend-foundation.md
 docs/plans/SL-001-persistence.md
 docs/VALIDATION.md
 docs/PHONE_PREVIEW.md
+docs/CI_CD.md
