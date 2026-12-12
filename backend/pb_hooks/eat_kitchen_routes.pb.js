@@ -79,6 +79,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/recipes", (e) => {
   recipe.set("createdBy", e.auth.id);
   recipe.set("title", title);
   recipe.set("description", typeof body.description === "string" ? body.description.trim() : "");
+  recipe.set("category", typeof body.category === "string" && body.category.trim() ? body.category.trim().slice(0, 50) : "未分类");
   recipe.set("status", status);
   recipe.set("visibility", "PRIVATE");
   e.app.save(recipe);
@@ -128,6 +129,11 @@ routerAdd("PATCH", "/api/eat/recipes/{recipeId}", (e) => {
   }
   if (Object.prototype.hasOwnProperty.call(body, "description")) {
     recipe.set("description", typeof body.description === "string" ? body.description.trim() : "");
+  }
+  if (Object.prototype.hasOwnProperty.call(body, "category")) {
+    const category = typeof body.category === "string" ? body.category.trim() : "";
+    if (!category || category.length > 50) return e.json(400, { status: 400, message: "菜谱分类无效。", data: {} });
+    recipe.set("category", category);
   }
   if (Object.prototype.hasOwnProperty.call(body, "status")) {
     if (body.status !== "PUBLISHED" && body.status !== "HIDDEN") {
