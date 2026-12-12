@@ -1,8 +1,8 @@
 # 《马上开饭》安卓原生与共享后端架构设计
 
-版本：0.4.0
+版本：0.5.0
 日期：2026-12-12
-状态：SL-003 计划内功能已完成本地与 GitHub 验证；真机、后续切片与全实体冲突解决仍待后续验收。
+状态：SL-004 联系人与聚会已完成本地验证；远端推送受认证阻断，真机、远端 CI、后续切片与全实体冲突解决仍待验收。
 
 ## 1. 架构目标与边界
 
@@ -221,3 +221,14 @@ SL-003 后端现有 21 项集成测试，Android 现有 49 项 JVM／Compose 测
 - PocketBase JSVM：https://pocketbase.io/jsvm/
 - Spoonacular：https://spoonacular.com/food-api/docs
 - Supabase 手机号风险参考：https://supabase.com/docs/guides/auth/passwords
+
+
+## 15. SL-004 联系人、聚会与多方订单（2026-12-12）
+
+- 联系人使用唯一 `publicCode` 搜索，经对方接受后建立关系；不提供聊天，响应不暴露手机号。联系人搜索、请求和邀请码加入使用独立原生限流桶。
+- `Gathering` 与 `GatheringMember` 独立于厨房成员；创建者可邀请已确认联系人，参与者通过 12 位邀请码或二维码加入，退出标记 `LEFT`，结束标记 `ENDED`。
+- 聚会只暴露 HOST 厨房中 `PUBLISHED + GATHERING` 的未删除菜谱。每个账号在厨房或聚会来源中拥有独立菜篮、主单和批次；ACTIVE 聚会成员可读全部订单，只有 HOST 可管理。
+- 厨房旧查询、必点菜历史、幂等重放和批量写均显式排除聚会来源；厨房与聚会共用 HOST 厨房取餐码序列，避免唯一索引碰撞。聚会结束后全部订单写路径返回冲突，历史只读。
+- Android Room schema 7 将本机缓存账号与真实下单人分离，并为菜篮、订单、同步队列和聚会菜谱增加来源隔离。WorkManager 唯一任务名包含 gatheringId，成功同步只清当前来源菜篮。
+- 联系人与聚会使用 Room 缓存和 Retrofit 数据层；页面只观察 Flow。二维码使用固定 CameraX 1.4.2 与 ZXing 3.5.4，相机为可选硬件，权限拒绝和无相机场景保留手动邀请码入口。
+- 代码提交 `d22982d3a3c0b465344e38fdaa963a53848bd2be` 已通过后端 33/33、Android 67/67、Debug APK、Release AAB 和双 Lint。远端 CI、真实设备、摄像头、硬件 Keystore 和真实进程／调度恢复未验证。

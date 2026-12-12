@@ -6,6 +6,8 @@
 
 **Architecture:** PocketBase 是联系人、聚会、共享菜谱与订单的权威来源，直接集合写 API 保持锁定，写操作经受控 JSVM 命令复核身份、角色、来源、状态和事务。Android 以 Room schema 7 缓存联系人、聚会和订单，区分本机缓存账号、实际下单人、厨房来源与聚会来源；复用 Flow／Repository／WorkManager，不建立第二份可写内存业务真相。
 
+**Execution status:** Task 1～8 及 Task 9 本地验证已完成；远端推送因本机无可用 GitHub 认证而阻断，草稿 PR／远端 CI 未创建；设备验收未执行。业务验证绑定代码提交 `d22982d3a3c0b465344e38fdaa963a53848bd2be`。
+
 **Tech Stack:** PocketBase 0.40.6／JSVM／Python unittest；Kotlin 2.2.20、Compose、Hilt 2.56.2、Room 2.8.3、Retrofit 3.0.0、OkHttp 4.12.0、WorkManager 2.12.0；CameraX 1.4.2 与 ZXing 3.5.4 仅用于邀请二维码。
 
 ## Global Constraints
@@ -68,7 +70,7 @@
 
 **Interfaces:** Consumes `PocketBaseServer.request` 和 `users.publicCode`。Produces `POST /api/eat/contacts/search`、`POST /api/eat/contacts/requests`、`GET /api/eat/contacts`、`POST /api/eat/contacts/requests/{id}/accept`、`POST /api/eat/contacts/requests/{id}/reject`；DTO 固定为 `{id,userId,publicCode,nickname,status,direction}`。
 
-- [ ] **Step 1: 写三个失败集成测试**
+- [x] **Step 1: 写三个失败集成测试**
 
 新建 `SliceDContactsGatheringsIntegrationTest`，`setUp` 启动 `PocketBaseServer` 并注册 HOST、GUEST、OUTSIDER，`tearDown` 停止服务。首个测试完整断言如下；另两个覆盖反向重复／自搜／代接受／拒绝后重发，以及 21 次搜索触发独立 429。
 
@@ -119,13 +121,13 @@ class SliceDContactsGatheringsIntegrationTest(unittest.TestCase):
 
 反向测试断言 A→B 待处理时 B→A 为 409；自搜／自己加自己为 400／404；HOST 或局外人代接受为 404；拒绝后双方列表为空且可重发。限流测试前 20 次搜索非 429、第 21 次 429，随后密码登录 200。
 
-- [ ] **Step 2: 确认路由缺失导致失败**
+- [x] **Step 2: 确认路由缺失导致失败**
 
 Run: `cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings.SliceDContactsGatheringsIntegrationTest.test_contact_confirmation_and_privacy -v`
 
 Expected: FAIL，搜索返回 404 而非 200。
 
-- [ ] **Step 3: 添加迁移、受控路由与独立限流**
+- [x] **Step 3: 添加迁移、受控路由与独立限流**
 
 迁移创建 `contacts`，所有直接规则为 `null`。字段为 requesterId／addresseeId relation、`pairKey` text、`status = PENDING|ACCEPTED` 和 autodate；`pairKey` 唯一，另建 requesterId+status、addresseeId+status 索引。
 
@@ -153,7 +155,7 @@ function serializeContact(app, contact, viewerId) {
 { label: "POST /api/eat/contacts/requests", audience: "@auth", maxRequests: 30, duration: 600 },
 ```
 
-- [ ] **Step 4: 运行新测试和旧回归**
+- [x] **Step 4: 运行新测试和旧回归**
 
 Run: `cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings -v`
 
@@ -163,7 +165,7 @@ Run: `bash scripts/backend-test.sh`
 
 Expected: 24/24 PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add backend/pb_migrations/1765606800_sl004_contacts.pb.js backend/pb_hooks/eat_contact_utils.js backend/pb_hooks/eat_contact_routes.pb.js backend/pb_hooks/eat_rate_limits.pb.js backend/tests/test_slice_d_contacts_gatherings.py
@@ -177,7 +179,7 @@ git commit -m "feat: add confirmed contacts backend"
 
 **Interfaces:** Consumes 已确认联系人、users、kitchens。Produces `{id,hostId,kitchenId,title,visibility,status,inviteCode,startsAt,endsAt,members}`；成员为 `{userId,publicCode,nickname,role,status}`，仅 HOST 响应含非空 inviteCode。
 
-- [ ] **Step 1: 写四个失败测试**
+- [x] **Step 1: 写四个失败测试**
 
 添加两个可复用辅助函数，accept 路径与 Task 1 一致；创建只传 title、inviteeIds、visibility：
 
@@ -217,13 +219,13 @@ def test_create_invites_only_confirmed_contacts_and_rolls_back(self):
 
 其余测试完整覆盖：邀请码加入、重复加入幂等、LEFT 后重新加入；HOST 结束后加入／退出／改范围均 409；PRIVATE 局外人 404、CONTACTS 已确认联系人 200、PUBLIC 局外人 200，所有非成员 inviteCode 为空。每次加入都断言 kitchen_members 数量不变。
 
-- [ ] **Step 2: 确认创建路由失败**
+- [x] **Step 2: 确认创建路由失败**
 
 Run: `cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings.SliceDContactsGatheringsIntegrationTest.test_create_invites_only_confirmed_contacts_and_rolls_back -v`
 
 Expected: FAIL，`POST /api/eat/gatherings` 返回 404。
 
-- [ ] **Step 3: 添加聚会模型和生命周期命令**
+- [x] **Step 3: 添加聚会模型和生命周期命令**
 
 迁移创建 `gatherings` 与 `gathering_members`，直接 API 全锁定。title 1～80 字，visibility 为 PRIVATE／CONTACTS／PUBLIC，status 为 ACTIVE／ENDED，inviteCode 为隐藏且唯一的 12 位文本；成员角色 HOST／PARTICIPANT、状态 ACTIVE／LEFT，gatheringId+userId 唯一。
 
@@ -256,7 +258,7 @@ function canView(app, gathering, userId) {
 { label: "POST /api/eat/gatherings/join", audience: "@auth", maxRequests: 10, duration: 600 },
 ```
 
-- [ ] **Step 4: 运行聚会与全部后端回归**
+- [x] **Step 4: 运行聚会与全部后端回归**
 
 Run: `cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings -v`
 
@@ -266,7 +268,7 @@ Run: `bash scripts/backend-test.sh`
 
 Expected: 28/28 PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add backend/pb_migrations/1765607100_sl004_gatherings.pb.js backend/pb_hooks/eat_gathering_utils.js backend/pb_hooks/eat_gathering_routes.pb.js backend/pb_hooks/eat_rate_limits.pb.js backend/tests/test_slice_d_contacts_gatherings.py
@@ -280,7 +282,7 @@ git commit -m "feat: add gathering lifecycle backend"
 
 **Interfaces:** Produces `GET /api/eat/gatherings/{id}/recipes|orders`、`POST .../order-batches`、`POST .../orders/bulk`。订单 DTO 新增 `gatheringId: string`、`ownerDisplayName: string`，厨房 gatheringId 固定为空。
 
-- [ ] **Step 1: 写五个失败测试**
+- [x] **Step 1: 写五个失败测试**
 
 每个测试先调用以下来源辅助：member_a 使用 guest，member_b 使用 outsider，再注册新的局外人；A／B 都与 HOST 建立联系人并通过邀请进入同一聚会。create_recipe 始终使用 HOST token 和聚会 kitchenId。
 
@@ -328,13 +330,13 @@ self.assertEqual(first["id"], second["id"])
 self.assertEqual([1, 2], [batch["batchNumber"] for batch in second["batches"]])
 ```
 
-- [ ] **Step 2: 确认聚会订单路由失败**
+- [x] **Step 2: 确认聚会订单路由失败**
 
 Run: `cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings.SliceDContactsGatheringsIntegrationTest.test_each_member_has_independent_order_and_batches -v`
 
 Expected: FAIL，下单路径 404。
 
-- [ ] **Step 3: 扩展来源模型与权限辅助**
+- [x] **Step 3: 扩展来源模型与权限辅助**
 
 聚会迁移给 recipes.visibility 增加 GATHERING，给 orders、order_batches 增加非必填 gatheringId relation，并建立 orders gathering+owner 非唯一索引、kitchenId+gatheringId+pickupCode 唯一索引及 batches gathering+owner 索引，同时保留原 kitchenId+pickupCode 唯一索引，旧厨房数据保持空值。菜谱范围白名单改为：
 
@@ -367,7 +369,7 @@ function assertOrderWritable(app, order) {
 
 聚会下单事务按以下顺序完整实现：重读聚会并要求 ACTIVE；验证 ACTIVE 成员；验证 1～100 条明细、整数数量 1～9999；逐条重查 recipe，要求 HOST kitchenId、PUBLISHED、未删除、GATHERING；复核聚会必点菜；检查全局 clientOpId；按 gatheringId+ownerId 找主单；创建主单／批次／明细并写相同 gatheringId。取餐码从 1000 起，唯一索引防碰撞。任何错误回滚。批量接口仅 HOST，逐单核对 gatheringId，结束后只读。
 
-- [ ] **Step 4: 运行 SL-004 和全部后端回归**
+- [x] **Step 4: 运行 SL-004 和全部后端回归**
 
 Run: `cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings -v`
 
@@ -377,7 +379,7 @@ Run: `bash scripts/backend-test.sh`
 
 Expected: 33/33 PASS，原 21 项无回归。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add backend/pb_migrations/1765607100_sl004_gatherings.pb.js backend/pb_hooks/eat_gathering_order_routes.pb.js backend/pb_hooks/eat_order_utils.js backend/pb_hooks/eat_order_routes.pb.js backend/pb_hooks/eat_sl003_completion.pb.js backend/pb_hooks/eat_recipe_utils.js backend/tests/test_slice_d_contacts_gatherings.py
@@ -391,7 +393,7 @@ git commit -m "feat: add shared gathering orders backend"
 
 **Interfaces:** `AccountScope(ownerId: String, kitchenId: String, gatheringId: String = "")`。OrderEntity.ownerId 继续表示本机缓存账号，新 `submitterId` 表示真实下单人；空 gatheringId 永远表示厨房来源。
 
-- [ ] **Step 1: 写三个失败测试**
+- [x] **Step 1: 写三个失败测试**
 
 1. 6→7 迁移保留厨房菜篮、订单、同步队列，新增 gatheringId 全为空、submitterId 等于旧 ownerId，联系人和聚会表存在。
 2. 同一账号、厨房、recipeId 在 gatheringId 空与 `g1` 下可各存一条菜篮；两个来源各提交一个 SyncOperation，互不清空。
@@ -415,13 +417,13 @@ git commit -m "feat: add shared gathering orders backend"
 }
 ```
 
-- [ ] **Step 2: 确认 schema 7 不存在而失败**
+- [x] **Step 2: 确认 schema 7 不存在而失败**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*MigrationTest.migration6To7PreservesKitchenRowsAndAddsEmptyGatheringScope'`
 
 Expected: FAIL，找不到 MIGRATION_6_7 或版本 7 schema。
 
-- [ ] **Step 3: 实现实体、DAO 和保留数据迁移**
+- [x] **Step 3: 实现实体、DAO 和保留数据迁移**
 
 AccountScope 增加 gatheringId；CartItemEntity 主键改为 ownerId+kitchenId+gatheringId+recipeId。OrderEntity 新增 `gatheringId: String = ""`、`submitterId: String = ownerId`、`ownerDisplayName: String = ""`；SyncOperationEntity 新增 gatheringId。SocialEntities 使用复合主键：
 
@@ -465,13 +467,13 @@ val uniqueName = "eat-orders-${scope.ownerId}-${scope.kitchenId}-${scope.gatheri
 
 Mapper 用 cacheOwnerId 写 OrderEntity.ownerId，用远端 Order.ownerId 写 submitterId；AppUiState.ownerId 仍是本机账号，Order.ownerId 仍是实际下单人。
 
-- [ ] **Step 4: 运行迁移、来源和旧 Android 回归**
+- [x] **Step 4: 运行迁移、来源和旧 Android 回归**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*MigrationTest' --tests '*OrderSourceScopeTest' --tests '*SyncQueueTest'`
 
 Expected: 新增 3 项通过，旧同步队列全部通过，无跨来源清篮。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add app/src/main/java/com/mashangkaifan/eat/data app/src/main/java/com/mashangkaifan/eat/ui app/src/test/java/com/mashangkaifan/eat/data app/schemas/7.json
@@ -485,7 +487,7 @@ git commit -m "feat: add gathering source to local storage"
 
 **Interfaces:** `SocialRepository.observe(): Flow<SocialUiState>`；`search(publicCode): ContactSearchResult?`、`sendRequest(publicCode)`、`accept(contactId)`、`reject(contactId)`、`createGathering(title,inviteeIds,visibility)`、`updateGathering(gatheringId,title,visibility)`、`join(inviteCode)`、`leave(gatheringId)`、`end(gatheringId)`、`refresh()` 均为 suspend；`setTransientError(message: String)` 只更新瞬态。网络只在本文件和 Retrofit 接口出现。
 
-- [ ] **Step 1: 写四个失败测试**
+- [x] **Step 1: 写四个失败测试**
 
 使用 FakeSessionStore、FakeSocialApi 和内存 Room：① 搜索／请求／接受后刷新，联系人进入 ACCEPTED 且缓存无手机号；② 双账号切换只显示各自缓存；③ 创建、邀请码加入、退出、结束后 Room 状态与成员角色正确；④ 断网 refresh 保留旧缓存并抛出可映射错误，不能先清表。
 
@@ -509,13 +511,13 @@ git commit -m "feat: add gathering source to local storage"
 
 测试直接检查 Room 表结构不含 phone 列；生产代码不增加日志或数据转储函数。
 
-- [ ] **Step 2: 确认 SocialApi 尚未定义而失败**
+- [x] **Step 2: 确认 SocialApi 尚未定义而失败**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*SocialRepositoryTest'`
 
 Expected: FAIL，SocialApi／SocialRepository 未解析。
 
-- [ ] **Step 3: 实现 DTO、Retrofit 和 Room 事务刷新**
+- [x] **Step 3: 实现 DTO、Retrofit 和 Room 事务刷新**
 
 领域模型固定如下，页面和 Task 6／7 只依赖这些类型：
 
@@ -586,13 +588,13 @@ refresh() 先完成所有网络请求，再在 `database.withTransaction` 中替
 fun provideSocialApi(retrofit: Retrofit): SocialApi = retrofit.create(SocialApi::class.java)
 ```
 
-- [ ] **Step 4: 运行数据层与旧回归**
+- [x] **Step 4: 运行数据层与旧回归**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*SocialRepositoryTest' --tests '*AccountIsolationTest'`
 
 Expected: 新 4 项通过，账号隔离旧测试无回归，断网不丢缓存。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add app/src/main/java/com/mashangkaifan/eat/data/social app/src/main/java/com/mashangkaifan/eat/data/auth/AuthModule.kt app/src/test/java/com/mashangkaifan/eat/data/SocialRepositoryTest.kt
@@ -606,7 +608,7 @@ git commit -m "feat: add contacts and gatherings repository"
 
 **Interfaces:** `SocialViewModel.state: StateFlow<SocialUiState>` 并实现 `SocialActions`。`AppActions.enterGathering(gathering: Gathering)` 与 `leaveGathering()` 只选择来源，不发网络请求；Task 7 消费该来源。
 
-- [ ] **Step 1: 写四个失败 Compose 测试**
+- [x] **Step 1: 写四个失败 Compose 测试**
 
 1. 联系人页输入标识码、显示搜索结果、发送请求；INCOMING 显示接受／拒绝，ACCEPTED 无聊天按钮或“发消息”文案。
 2. 创建聚会页只列 ACCEPTED 联系人，未选择联系人仍可创建只有 HOST 的聚会，标题空白时按钮禁用。
@@ -627,13 +629,13 @@ git commit -m "feat: add contacts and gatherings repository"
 }
 ```
 
-- [ ] **Step 2: 确认页面尚未定义而失败**
+- [x] **Step 2: 确认页面尚未定义而失败**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*Sl004ScreenTest'`
 
 Expected: FAIL，ContactsScreen／GatheringDetailScreen 未解析。
 
-- [ ] **Step 3: 实现 stateIn、页面和导航**
+- [x] **Step 3: 实现 stateIn、页面和导航**
 
 SocialActions 与 Repository 一一对应：`search(publicCode)`、`sendRequest(publicCode)`、`accept(contactId)`、`reject(contactId)`、`createGathering(title,inviteeIds,visibility)`、`updateGathering(gatheringId,title,visibility)`、`join(inviteCode)`、`leave(gatheringId)`、`end(gatheringId)`、`refresh()`。SocialViewModel 在 ViewModel 中生成不可变状态，所有写动作捕获异常并更新 errorMessage：
 
@@ -666,13 +668,13 @@ private val activeGathering = MutableStateFlow<GatheringSelection?>(null)
 
 `enterGathering` 以 currentScope().ownerId 写入 GatheringSelection；scopeFlow combine session、currentKitchenId、activeGathering，只有 selection.cacheOwnerId == session.userId 才产生 `AccountScope(session.userId, selection.gathering.kitchenId, selection.gathering.id)`，否则维持厨房。监听 session.userId 变化并清空旧选择，退出登录回 LegacyDemoScope。AppUiState 增加 `gatheringId: String = ""`、`activeGatheringTitle: String = ""`；`leaveGathering()` 清空选择。
 
-- [ ] **Step 4: 运行 UI 与导航回归**
+- [x] **Step 4: 运行 UI 与导航回归**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*Sl004ScreenTest' --tests '*Sl003ScreenTest' --tests '*AuthGateTest'`
 
 Expected: 新 4 项通过，SL-003 和认证导航无回归，无“消息”底部入口或聊天按钮。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add app/src/main/java/com/mashangkaifan/eat app/src/test/java/com/mashangkaifan/eat/feature/Sl004ScreenTest.kt
@@ -686,7 +688,7 @@ git commit -m "feat: add contacts and gatherings screens"
 
 **Interfaces:** `AppActions.refreshCurrentSource()` 替代页面中的 refreshKitchen；`submitOrder()` 签名不变。`KitchenApi` 新增 gatheringRecipes、gatheringOrders、submitGatheringBatch、bulkGatheringOrders。聚会菜谱使用独立 Room 缓存，绝不覆盖 HOST 厨房完整缓存。
 
-- [ ] **Step 1: 写五个失败数据／界面测试**
+- [x] **Step 1: 写五个失败数据／界面测试**
 
 1. 同一 recipe 在厨房与聚会各有菜篮，提交聚会只清聚会菜篮；两个 SyncOperation 的唯一任务名不同。
 2. Fake API 返回 A／B 两个主单，viewer 为 A；刷新后两个 Order.ownerId 分别为 A／B，ownerDisplayName 正确，本地 cacheOwnerId 都是 A。
@@ -711,13 +713,13 @@ git commit -m "feat: add contacts and gatherings screens"
 
 5. 缓存隔离测试：HOST 厨房有 PRIVATE/HIDDEN 菜，聚会刷新只写 gathering_recipes；离开聚会后厨房完整列表仍存在，进入聚会只见 GATHERING/PUBLISHED。
 
-- [ ] **Step 2: 确认聚会 API 方法缺失而失败**
+- [x] **Step 2: 确认聚会 API 方法缺失而失败**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*GatheringOrderRepositoryTest'`
 
 Expected: FAIL，gatheringRecipes／submitGatheringBatch 未解析。
 
-- [ ] **Step 3: 实现独立聚会缓存、来源刷新与同步路由**
+- [x] **Step 3: 实现独立聚会缓存、来源刷新与同步路由**
 
 使用 Task 4 已定义的 GatheringRecipeEntity、observeGatheringRecipes 和 replaceGatheringRecipes，payloadJson 只保存 ApiRecipe 的非敏感完整 DTO。AppRepository 按 scope 选择普通 RecipeDao 或 gathering_recipes Flow，JSON 解码失败时跳过单条并保留其他缓存，不建立可写内存副本。
 
@@ -740,13 +742,13 @@ submitOrder 的 SyncOperation 写完整 scope；OrderSyncProcessor 根据 gather
 
 HomeScreen 和 OrdersScreen 的 LaunchedEffect 使用 ownerId、kitchenId、gatheringId 并调用 refreshCurrentSource。OrdersScreen 管理条件改 canManageOrders，标题按来源为“厨房订单／聚会订单”，下单人显示 ownerDisplayName；Home 在聚会来源隐藏厨房菜谱管理入口，ENDED 隐藏加菜和提交操作。AddRecipeScreen 的公开范围增加“仅聚会（GATHERING）”，仅厨房创建者／管理员可保存；RecipeDetailScreen 增加对应中文映射，使 HOST 能在厨房管理页主动分享上架菜谱。
 
-- [ ] **Step 4: 运行聚会与全部 Android 回归**
+- [x] **Step 4: 运行聚会与全部 Android 回归**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest`
 
 Expected: 65/65 PASS；49 项旧测试无回归，新增迁移／社交／页面／聚会订单测试全部通过。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add app/src/main/java/com/mashangkaifan/eat/data app/src/main/java/com/mashangkaifan/eat/feature app/src/main/java/com/mashangkaifan/eat/ui app/src/test/java/com/mashangkaifan/eat app/schemas/7.json
@@ -760,7 +762,7 @@ git commit -m "feat: add gathering ordering on android"
 
 **Interfaces:** `QrCodec.encode(content: String, size: Int = 512): ImageBitmap`；`QrCodec.decodeRgb(width: Int, height: Int, pixels: IntArray): String?`。二维码内容仅为 `EAT-GATHERING:<inviteCode>`，不包含手机号、用户 ID、令牌或后端地址。
 
-- [ ] **Step 1: 写两个失败 JVM 测试**
+- [x] **Step 1: 写两个失败 JVM 测试**
 
 ```kotlin
 @Test fun inviteCodeRoundTripsThroughQrBitmap() {
@@ -778,13 +780,13 @@ git commit -m "feat: add gathering ordering on android"
 
 测试只证明编码／解码，不宣称摄像头或权限已验证。
 
-- [ ] **Step 2: 确认 QrCodec 不存在而失败**
+- [x] **Step 2: 确认 QrCodec 不存在而失败**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*InviteQrTest'`
 
 Expected: FAIL，QrCodec 未解析。
 
-- [ ] **Step 3: 添加固定依赖、编解码和 CameraX 页面**
+- [x] **Step 3: 添加固定依赖、编解码和 CameraX 页面**
 
 版本目录只增加固定版本，不改 AGP／Kotlin／OkHttp：
 
@@ -804,13 +806,13 @@ QrJoinDialog 使用 AndroidView 包裹 PreviewView，ProcessCameraProvider 绑�
 
 HOST 详情点击“邀请二维码”显示 QrCodec.encode 生成的 ImageBitmap 和复制邀请码按钮；非 HOST 不显示邀请码。二维码对话框提供关闭按钮，内容描述为“聚会邀请二维码”，扫描区按钮和关闭按钮均至少 48 dp。
 
-- [ ] **Step 4: 运行二维码、页面和构建回归**
+- [x] **Step 4: 运行二维码、页面和构建回归**
 
 Run: `bash scripts/wsl-build.sh :app:testDebugUnitTest --tests '*InviteQrTest' --tests '*Sl004ScreenTest' :app:assembleDebug`
 
 Expected: 2 个二维码测试和页面测试通过，Debug APK 构建成功；真实相机仍标记未验证。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add gradle/libs.versions.toml app/build.gradle.kts app/src/main/AndroidManifest.xml app/src/main/java/com/mashangkaifan/eat/feature/gathering app/src/test/java/com/mashangkaifan/eat/feature/gathering/InviteQrTest.kt
@@ -824,7 +826,7 @@ git commit -m "feat: add gathering invite qr flow"
 
 **Interfaces:** 最终业务验证必须绑定同一个代码提交；后续 `[skip ci]` 文档提交不得增加业务完成声明。
 
-- [ ] **Step 1: 运行格式、公开源码和完整后端测试**
+- [x] **Step 1: 运行格式、公开源码和完整后端测试**
 
 ```bash
 cd /home/makaiqi/projects/EAT
@@ -835,7 +837,7 @@ bash scripts/backend-test.sh
 
 Expected: 公开源码检查 PASS、diff 无空白错误、后端 33/33 PASS。重点核对 contacts／gatherings／gathering_members／orders 直接 API 无越权，测试日志无手机号明文、恢复码或完整令牌。
 
-- [ ] **Step 2: 运行完整 Android 测试、构建和 Lint**
+- [x] **Step 2: 运行完整 Android 测试、构建和 Lint**
 
 ```bash
 bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
@@ -843,7 +845,7 @@ bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleR
 
 Expected: BUILD SUCCESSFUL，Android 67/67 PASS，Debug／Release Lint 均 0 错误。记录实际版本提示数量；CameraX／ZXing 提示不得成为盲目升级 AGP、Kotlin 或 OkHttp 的理由。Release AAB 仍只是构建验证产物。
 
-- [ ] **Step 3: 运行针对性权限与迁移回归，确认不是缓存假绿**
+- [x] **Step 3: 运行针对性权限与迁移回归，确认不是缓存假绿**
 
 ```bash
 bash scripts/wsl-build.sh :app:testDebugUnitTest --rerun-tasks --tests '*MigrationTest' --tests '*GatheringOrderRepositoryTest' --tests '*SocialRepositoryTest' --tests '*Sl004ScreenTest'
@@ -863,7 +865,7 @@ gh pr create --draft --base feat/sl-003 --head feat/sl-004 --title "SL-004 conta
 
 Expected: push CI、push CodeQL、PR CI、PR Dependency review、PR CodeQL 均绑定同一业务代码提交并成功；记录实际运行 ID。不得自动合并到 `feat/sl-003` 或 `main`。
 
-- [ ] **Step 5: 更新真实验证记录和交接**
+- [x] **Step 5: 更新真实验证记录和交接**
 
 在 SL-004 计划勾选实际完成步骤，在 ARCHITECTURE 写明联系人／聚会／来源模型和权限边界，在 VALIDATION 分别记录源码、后端、JVM／Compose、APK、AAB、Lint、GitHub Checks。HANDOFF §一第一条件业务代码提交与结果，§二第一条件真机或 SL-005 决策，§三第一条保留未执行设备验证，§四加入本计划和实际关键源码。
 

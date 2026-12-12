@@ -324,3 +324,26 @@
 - 草稿 PR `#10` 的 CI `48978928217`：成功，Dependency review 成功。
 - 草稿 PR `#10` 的 CodeQL `48978928225`：成功。
 - 四个运行均绑定代码提交 `dcbf137f71abe5cfe580034aa82bda5ddf83bf90`；PR 未合并。后续仅文档的 `[skip ci]` 提交不新增业务验证。
+
+
+## SL-004 联系人、聚会与多方订单（2026-12-12）
+
+### 实现与本地验证
+
+- 业务代码提交：`d22982d3a3c0b465344e38fdaa963a53848bd2be`；分支 `feat/sl-004`，未合并 `main`。
+- 联系人搜索／请求／接受／拒绝、独立限流、隐私序列化全部通过；聚会联系人邀请、邀请码幂等加入、退出重进、结束只读和 PRIVATE／CONTACTS／PUBLIC 详情范围全部通过。
+- 聚会菜谱仅含 HOST 的上架 GATHERING 菜；A／B 独立主单与批次、全员订单可见、HOST 管理、事务回滚、必点菜、LEFT／ENDED 边界通过。厨房旧接口排除聚会订单，聚会必点菜不影响厨房下单，取餐码共用厨房序列。
+- `bash scripts/backend-test.sh`：33/33 通过，0 失败；单独 SL-004 后端 12/12 通过。
+- `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease`：BUILD SUCCESSFUL；Android 67/67，0 失败、0 错误、0 跳过。
+- 强制 `--rerun-tasks` 的迁移、社交缓存、聚会订单和页面 18 项测试通过。Room 6→7 保留菜篮、订单与队列，双来源菜篮／订单／同步、真实下单人和厨房缓存隔离通过。
+- Debug 与 Release Lint 均 0 错误、23 条依赖版本提示。相机权限已声明可选硬件，不使用 Lint 基线。
+- Debug APK：24,611,383 字节，SHA-256 `565d595b37d8acb787c4b6286ae1eda5aab8fa5f02caeb2ac494e93e085446a7`。
+- Release AAB：7,309,938 字节，SHA-256 `3ee05a868282245b4f7542ef89b1562a1eef0b23e5efc4b328c997c89e8e5268`；仍不是生产签名商店包。
+- `python3 scripts/verify_public_source.py`：`PUBLIC_SOURCE_OK files=290`；`git diff --check` 通过。
+- 后端测试已通过项目内伪造浏览器打开命令和 BROWSER=/bin/true 阻止 PocketBase 自动打开本地安装标签页，不修改全局浏览器或 SSH 配置。
+
+### 未执行与阻断
+
+- WSL SSH 返回 `Permission denied (publickey)`，Windows SSH 同样无可用私钥；WSL／Windows 均无 gh 或凭据辅助。分支未能推送，草稿 PR、push CI、push CodeQL、PR CI、Dependency review 和 PR CodeQL 均未创建或执行。
+- 已尝试只在任务目录保存 GitHub 官方 known_hosts 并核验指纹；主机指纹验证后仍是私钥认证失败，没有修改全局 SSH 配置。
+- 未连接设备，未执行安装启动、真实联系人／三方聚会交互、摄像头权限与扫码、硬件 Keystore、真实 WorkManager 调度、网络退避、进程重启或 TalkBack；本地后端不等于云部署。
