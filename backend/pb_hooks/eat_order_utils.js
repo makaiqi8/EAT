@@ -69,7 +69,7 @@ function synchronizeOrderStatus(app, orderId) {
 
 function assertRequiredRecipes(app, kitchenId, ownerId, role, inputItems) {
   if (isManager(role)) return;
-  const required = app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && status = 'PUBLISHED' && mustOrder = true && deletedAt = ''", "", 0, 0, { kitchenId });
+  const required = app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && status = 'PUBLISHED' && visibility != 'GATHERING' && mustOrder = true && deletedAt = ''", "", 0, 0, { kitchenId });
   if (!required.length) return;
   const included = new Set(inputItems.map((item) => item && item.recipeId).filter(Boolean));
   const orders = app.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = '' && ownerId = {:ownerId} && deletedAt = ''", "", 0, 0, { kitchenId, ownerId });

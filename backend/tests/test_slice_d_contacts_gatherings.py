@@ -332,6 +332,14 @@ class SliceDContactsGatheringsIntegrationTest(unittest.TestCase):
         self.assertEqual(200, status, order)
         status, _ = self.submit_gathering(self.host, [{"recipeId": visible["id"], "quantity": 1}], "required-host-0001")
         self.assertEqual(200, status)
+        with self.server.db() as db:
+            db.execute("INSERT INTO kitchen_members (id,kitchenId,userId,role,created,updated) VALUES (?,?,?,?,?,?)",
+                ("kitchenmember01", self.kitchen_id, self.member_a["user"]["id"], "MEMBER", "2026-01-01 00:00:00.000Z", "2026-01-01 00:00:00.000Z"))
+        kitchen_recipe = self.create_recipe("厨房独立菜", visibility="KITCHEN")
+        status, _ = self.server.request("POST", f"/api/eat/kitchens/{self.kitchen_id}/order-batches", {
+            "clientOpId": "kitchen-independent-1", "items": [{"recipeId": kitchen_recipe["id"], "quantity": 1}],
+        }, token=self.member_a["token"])
+        self.assertEqual(200, status)
 
     def test_ended_gathering_is_read_only_and_left_member_cannot_read(self):
         self.setup_gathering_orders()

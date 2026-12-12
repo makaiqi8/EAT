@@ -89,8 +89,10 @@ class SocialRepositoryTest {
 
     @Test fun switchingAccountsOnlyExposesOwnCachedContacts() = runTest {
         login("host"); api.contacts += ApiContact("c1", "guest", "GUESTCODE", "朋友", "ACCEPTED", "CONTACT"); repository.refresh()
+        repository.search("ABCDEFGHJKLM")
         login("other"); api.contacts.clear(); repository.refresh()
         assertTrue(repository.observe().first().contacts.isEmpty())
+        assertNull(repository.observe().first().searchResult)
         login("host")
         assertEquals("朋友", repository.observe().first { it.contacts.isNotEmpty() }.contacts.single().nickname)
     }

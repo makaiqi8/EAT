@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private class RecordingSocialActions : SocialActions {
-    var searched = ""; var createdTitle = ""; var joined = ""
+    var searched = ""; var createdTitle = ""; var joined = ""; var refreshes = 0
     override fun search(publicCode: String) { searched = publicCode }
     override fun sendRequest(publicCode: String) = Unit
     override fun accept(contactId: String) = Unit
@@ -32,7 +32,7 @@ private class RecordingSocialActions : SocialActions {
     override fun join(inviteCode: String) { joined = inviteCode }
     override fun leave(gatheringId: String) = Unit
     override fun end(gatheringId: String) = Unit
-    override fun refresh() = Unit
+    override fun refresh() { refreshes += 1 }
     override fun clearError() = Unit
 }
 
@@ -52,6 +52,7 @@ class Sl004ScreenTest {
         compose.onNodeWithTag("contact-search").performTextInput("ABCDEFGHJKLM")
         compose.onNodeWithText("搜索").performClick()
         assertEquals("ABCDEFGHJKLM", actions.searched)
+        assertEquals(1, actions.refreshes)
         compose.onNodeWithText("朋友").assertIsDisplayed()
         compose.onNodeWithText("发消息").assertDoesNotExist()
     }

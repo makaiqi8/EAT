@@ -69,7 +69,7 @@ routerAdd("POST", "/api/eat/gatherings/{gatheringId}/order-batches", (e) => {
         if (order.getString("status") === "CANCELLED") throw new Error("cancelled order");
         if (order.getString("status") === "COMPLETED") { order.set("status", "ACCEPTED"); txApp.save(order); }
       } else {
-        const latest = txApp.findRecordsByFilter("orders", "gatheringId = {:gatheringId}", "-pickupCode", 1, 0, { gatheringId });
+        const latest = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId}", "-pickupCode", 1, 0, { kitchenId });
         order = new Record(txApp.findCollectionByNameOrId("orders"));
         order.set("kitchenId", kitchenId);
         order.set("gatheringId", gatheringId);

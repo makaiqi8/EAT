@@ -144,7 +144,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
           txApp.save(order);
         }
       } else {
-        const latest = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = ''", "-pickupCode", 1, 0, { kitchenId });
+        const latest = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId}", "-pickupCode", 1, 0, { kitchenId });
         order = new Record(txApp.findCollectionByNameOrId("orders"));
         order.set("kitchenId", kitchenId);
         order.set("gatheringId", "");

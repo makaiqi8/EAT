@@ -23,6 +23,7 @@ class SocialRepository @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(): Flow<SocialUiState> = sessionStore.session.flatMapLatest { session ->
+        transient.update { it.copy(searchResult=null, errorMessage=null, isLoading=false) }
         if (session == null) flowOf(SocialUiState())
         else combine(
             database.socialDao().observeContacts(session.userId),
@@ -74,7 +75,7 @@ class SocialRepository @Inject constructor(
     suspend fun end(gatheringId: String) { api.end(session().token, gatheringId); refresh() }
 
     suspend fun refresh() {
-        val current = session()
+        val current = sessionStore.current() ?: return
         transient.update { it.copy(isLoading = true) }
         try {
             val remoteContacts = api.contacts(current.token).items

@@ -40,6 +40,8 @@ private fun CameraPreview(onCode: (String) -> Unit, modifier: Modifier = Modifie
     val lifecycleOwner = LocalLifecycleOwner.current
     val future = remember { ProcessCameraProvider.getInstance(context) }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    if (failed) { Text("当前设备无法打开相机，可关闭此窗口后手动输入邀请码。"); return }
     DisposableEffect(Unit) { onDispose { provider?.unbindAll() } }
     AndroidView(modifier=modifier, factory={ viewContext ->
         val previewView = PreviewView(viewContext)
@@ -50,8 +52,10 @@ private fun CameraPreview(onCode: (String) -> Unit, modifier: Modifier = Modifie
             analysis.setAnalyzer(ContextCompat.getMainExecutor(context), QrCodeAnalyzer { code ->
                 cameraProvider.unbindAll(); onCode(code)
             })
-            cameraProvider.unbindAll()
-            cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            runCatching {
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            }.onFailure { failed = true }
         }, ContextCompat.getMainExecutor(context))
         previewView
     })

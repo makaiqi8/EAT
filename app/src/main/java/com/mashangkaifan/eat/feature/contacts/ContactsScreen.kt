@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import com.mashangkaifan.eat.ui.components.TopBar
 @Composable
 fun ContactsScreen(state: SocialUiState, actions: SocialActions, onGatherings: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { actions.refresh() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding=PaddingValues(20.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item { TopBar("联系人", actions={ TextButton(onClick=onGatherings) { Text("聚会") } }) }
         item {
