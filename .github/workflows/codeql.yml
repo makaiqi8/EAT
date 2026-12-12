@@ -49,12 +49,9 @@ jobs:
       - name: Set up Gradle
         if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-      - name: Accept Android licenses
+      - name: Configure Android SDK
         if: matrix.language == 'java-kotlin'
-        run: yes | sdkmanager --licenses >/dev/null
-      - name: Install pinned Android packages
-        if: matrix.language == 'java-kotlin'
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        uses: ./.github/actions/setup-android-sdk
       - name: Compile Kotlin for analysis
         if: matrix.language == 'java-kotlin'
         run: ./gradlew --no-daemon :app:compileDebugKotlin

@@ -165,8 +165,7 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with: {distribution: temurin, java-version: '17', cache: gradle}
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
-      - run: yes | sdkmanager --licenses >/dev/null
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: ./.github/actions/setup-android-sdk
       - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: ${{ !cancelled() }}

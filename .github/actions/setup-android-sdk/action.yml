@@ -1,0 +1,38 @@
+name: Configure Android SDK
+description: Locate the runner SDK Manager, accept licenses, and install pinned Android packages.
+runs:
+  using: composite
+  steps:
+    - name: Locate SDK Manager
+      shell: bash
+      run: |
+        SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        if [[ -z "$SDK_ROOT" ]]; then
+          echo "::error::ANDROID_HOME and ANDROID_SDK_ROOT are both unset."
+          exit 1
+        fi
+        SDKMANAGER=""
+        for candidate in "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager; do
+          if [[ -x "$candidate" ]]; then
+            SDKMANAGER="$candidate"
+          fi
+        done
+        if [[ -z "$SDKMANAGER" ]]; then
+          echo "::error::No sdkmanager found under $SDK_ROOT/cmdline-tools."
+          exit 1
+        fi
+        echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+    - name: Accept Android licenses
+      shell: bash
+      run: |
+        set +o pipefail
+        yes | "$SDKMANAGER" --licenses >/dev/null
+        STATUS=${PIPESTATUS[1]}
+        set -o pipefail
+        if [[ "$STATUS" -ne 0 ]]; then
+          exit "$STATUS"
+        fi
+    - name: Install Android 36 and Build Tools 36.0.0
+      shell: bash
+      run: |
+        "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0'
