@@ -58,7 +58,7 @@ function applyRecipeFields(recipe, body, creating) {
     recipe.set("status", body.status);
   }
   if (apply("visibility")) {
-    if (!["PRIVATE", "KITCHEN"].includes(body.visibility)) throw new Error("公开范围无效");
+    if (!["PRIVATE", "KITCHEN", "GATHERING"].includes(body.visibility)) throw new Error("公开范围无效");
     recipe.set("visibility", body.visibility);
   }
   if (apply("coverUrl")) {
@@ -152,7 +152,7 @@ function serializeRecipe(app, recipe) {
 function listRecipes(app, kitchenId, manager) {
   const filter = manager
     ? "kitchenId = {:kitchenId} && deletedAt = ''"
-    : "kitchenId = {:kitchenId} && deletedAt = '' && status = 'PUBLISHED'";
+    : "kitchenId = {:kitchenId} && deletedAt = '' && status = 'PUBLISHED' && visibility != 'GATHERING'";
   const records = app.findRecordsByFilter("recipes", filter, "position,-created", 0, 0, { kitchenId });
   return records.map((record) => serializeRecipe(app, record));
 }
