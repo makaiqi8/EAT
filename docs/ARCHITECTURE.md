@@ -1,8 +1,8 @@
 # 《马上开饭》安卓原生与共享后端架构设计
 
-版本：0.2.0  
-日期：2026-12-12  
-状态：SL-002 切片 A～D 本地实现与交付已完成；真机验收待设备连接与明确授权。交付目录包含当前账号隔离版本。
+版本：0.4.0
+日期：2026-12-12
+状态：SL-003 计划内功能已完成本地与 GitHub 验证；真机、后续切片与全实体冲突解决仍待后续验收。
 
 ## 1. 架构目标与边界
 
@@ -27,7 +27,7 @@
 | 轻量偏好 | Preferences DataStore | 主题、当前厨房、布局等偏好；不存密码或恢复码 |
 | 共享后端 | PocketBase＋官方 JSVM | 开源认证、SQLite WAL、实时、文件存储和扩展机制；支持唯一用户名密码登录 |
 | Android 网络 | Retrofit＋OkHttp＋kotlinx.serialization | 仅在数据层使用，统一错误和认证拦截 |
-| 后台同步 | WorkManager（后续同步切片） | 唯一任务、约束、退避与进程存活，UI 不直接调用 |
+| 后台同步 | WorkManager 2.12＋Hilt Worker | 按账号＋厨房串行唯一任务、网络约束、指数退避；UI 不直接调用 |
 | 图片 | Coil＋WebP | 缓存和解码复用；上传经受控后端，不暴露第三方密钥 |
 | 测试 | JUnit、Robolectric、后端集成测试、Compose UI Test | 分别证明客户端、服务端权限和真实交互，不相互替代 |
 
@@ -126,17 +126,17 @@ docs/
 | User | id、规范化手机号、唯一标识码、昵称、头像、状态；不保存明文密码 |
 | Kitchen | id、ownerId、公开范围、资料、布局与下单设置 |
 | KitchenMember | kitchenId、userId、role、joinedAt、备注；联合唯一约束 |
-| Recipe / Category / Ingredient / Step | kitchenId、状态、排序、公开范围；无价格、无库存 |
+| Recipe / Category / Ingredient / Step / Spec / Nutrition | kitchenId、封面 URL、状态、公开范围、排序、标签、食材用量、步骤、多规格、烹饪信息、营养成分、必点与销量；无价格、无库存 |
 | Gathering / GatheringMember | hostId、可见范围、状态、参与者；与厨房成员分离 |
 | OrderCart / OrderCartItem | ownerId、kitchenId 或 gatheringId、recipeId、数量；每人独立 |
-| Order / OrderBatch / OrderItem | 下单人、来源、状态、批次、菜名／规格／数量快照；无金额和库存快照 |
+| Order / OrderBatch / OrderItem | 主单 ID 与独立批次 ID、下单人、来源、状态、批次号、菜名／规格／数量快照、明细退菜状态；无金额和库存快照 |
 | ShoppingBasketItem | kitchenId、食材、来源、待买／已买；采购清单，无金额 |
 | FridgeItem / FridgeCategory | 类别、生产日、保质期、数量、单位、布局与排序 |
 | MealPlan / DayNote | kitchenId＋date、餐次、菜谱、数量、备注 |
 | Contact | 请求方、接收方、确认状态；确认后才可用于邀请 |
 | Post / Diary / Comment / Like | 作者、公开范围、内容、图片、互动；不含奖励 |
 | RecycleEntry | recipe 或 order、删除时间、到期时间；30 天恢复窗口 |
-| SyncOperation | clientOpId、实体、操作、状态、尝试次数；后续离线同步使用 |
+| SyncOperation | clientOpId、ownerId、kitchenId、批次载荷、PENDING／SUCCEEDED／FAILED、尝试次数与时间 |
 
 所有共享实体按需包含 `ownerId/kitchenId/gatheringId/version/createdAt/updatedAt/deletedAt`。删除优先软删除与过期清理，禁止价格和库存字段以“兼容旧逻辑”为名复活。
 
@@ -147,9 +147,9 @@ docs/
 - 每次加菜创建独立批次，可按时间或用户排序。
 - 状态为 `PENDING → ACCEPTED → COMPLETED`，另有 `CANCELLED`。
 - 出餐＝完成；取消出餐＝已接单；退菜＝取消明细；取消退菜＝恢复明细；全部退完＝整单取消。
-- 明细增删和订单删除不产生库存或金额变化；删除订单进入 30 天回收站。
+- 明细可增减数量、退菜／恢复或删除；全部明细删除后主单取消。创建者／管理员可批量完成、取消、取消出餐和软删除订单，删除不产生库存或金额变化；回收站页面属于后续切片。
 - 批量管理仅创建者／管理员，桌号和结账相关功能不实现。
-- 必点菜自动加入，普通成员不可移除，管理员可调整。
+- 必点菜自动加入，普通成员不可移除，管理员可调整；服务端在普通成员提交时复核必点菜，不能只靠客户端隐藏按钮。
 
 ## 9. 受控服务端命令
 
@@ -166,13 +166,15 @@ docs/
 
 ## 10. 离线与同步策略
 
-本阶段 SL-002 只做账号和默认厨房的真实后端验证，不提前实现完整同步。后续切片按以下规则叠加：
+SL-003 已为订单批次叠加离线队列，但不宣称所有实体的完整冲突解决：
 
-1. UI 写操作先在 Room 事务中写业务实体和 `SyncOperation`，立即显示本地结果。
-2. 唯一 WorkManager 任务按账号与厨房同步，网络约束、指数退避、幂等重放。
-3. 服务端以 `clientOpId` 去重并返回权威状态，成功后才标记同步完成。
-4. 冲突保留本地草稿和服务端版本，不静默覆盖用户修改。
-5. Room 迁移必须保留 schema 与 Migration 测试；SL-001 中的价格快照只作为历史原型，不迁移为新业务价格字段。
+1. 提交批次先在 Room 记录 `SyncOperation`，菜篮保留并显示待同步；未获服务端确认时不伪造权威订单。
+2. 唯一 WorkManager 任务按账号＋厨房串行执行，使用网络约束和 30 秒起始指数退避，UI 不直接请求 Retrofit。
+3. 队列主键与批次 `clientOpId` 使用同一个 UUID；服务端幂等去重并返回权威订单。
+4. 成功后在同一 Room 事务中写入权威订单、标记 `SUCCEEDED` 并清篮；失败保留菜篮并累加次数，达到 5 次标记 `FAILED`。
+5. Room 4→5 保留既有数据并新增 `sync_operations`，schema 和 Migration 测试随源码保存；SL-001 的价格字段不得迁入。
+
+JVM 测试覆盖入队、成功后清篮、重复 drain 不重复提交、失败保留／恢复、5 次上限、同 `clientOpId` 手动重试、待同步防重复提交及同步期间新增菜品保留。菜篮提供 `FAILED` 重试入口；真实 WorkManager 调度与进程中断恢复仍需设备验收。
 
 ## 11. 主题与页面可扩展性
 
@@ -192,7 +194,7 @@ docs/
 | Compose UI | 五个 Tab、核心流程、公开范围、长中文和无障碍 |
 | 真机 | 两账号不串数据、重启恢复、聚会双方订单可见、退出与注销 |
 
-切片 A～C 及限流加固后端现有 13 项集成测试，Android 现有 30 项 JVM 测试，覆盖认证、默认厨房、恢复码、角色权限、账号／厨房隔离、限流、2→3 迁移与 Compose 交互。编译成功不等于业务完成，JVM 内存数据库不等于真实进程恢复，本地后端不等于云部署，历史真机结果不等于新版本验证。
+SL-003 后端现有 21 项集成测试，Android 现有 49 项 JVM／Compose 测试，覆盖完整菜谱字段、编辑／排序／状态／批量管理、必点菜、明细数量与删除、订单批量操作、销量、分类、权限／事务、幂等、Room 3→4／4→5／5→6 迁移、离线队列与失败重试。Robolectric 使用独立测试 Application，不证明 Hilt Worker 的真实设备注入与调度。编译成功不等于业务完成，JVM 内存数据库不等于真实进程恢复，本地后端不等于云部署，历史真机结果不等于新版本验证。
 
 ## 13. 实施顺序
 
@@ -211,6 +213,8 @@ docs/
 - Android App Architecture：https://developer.android.com/topic/architecture
 - Android Offline-first：https://developer.android.com/topic/architecture/data-layer/offline-first
 - Room：https://developer.android.com/training/data-storage/room
+- WorkManager 自定义初始化：https://developer.android.com/develop/background-work/background-tasks/persistent/configuration/custom-configuration
+- Hilt WorkManager：https://developer.android.com/training/dependency-injection/hilt-jetpack#workmanager
 - DataStore：https://developer.android.com/topic/libraries/architecture/datastore
 - PocketBase Authentication：https://pocketbase.io/docs/authentication/
 - PocketBase API Records：https://pocketbase.io/docs/api-records/

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material3.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,14 +34,17 @@ fun HomeScreen(
     onFridge: () -> Unit,
     onCart: () -> Unit,
     onRandom: () -> Unit,
+    onCategories: () -> Unit,
+    onManageRecipes: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
+        LaunchedEffect(state.ownerId, state.kitchenId) { actions.refreshKitchen() }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("home-list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { HomeHeader(onAddRecipe) }
+            item { HomeHeader(onAddRecipe, onCategories, onManageRecipes, state.canManageKitchen) }
             item { HomeGreeting() }
             item { HomeHero(onRandom, onPlan, onFridge) }
             item {
@@ -62,7 +66,7 @@ fun HomeScreen(
             }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("全部", "热菜", "凉菜", "主食", "汤").forEach { category ->
+                    (listOf("全部") + state.categories.map { it.name } + listOf("热菜", "凉菜", "主食", "汤")).distinct().forEach { category ->
                         FilterChip(
                             selected = state.selectedCategory == category,
                             onClick = { actions.setCategory(category) },
@@ -73,7 +77,7 @@ fun HomeScreen(
                     }
                 }
             }
-            item { SectionHeader("今天吃点好的", "添加菜谱", onAddRecipe) }
+            item { SectionHeader("今天吃点好的", if (state.canManageKitchen) "添加菜谱" else null, onAddRecipe) }
             if (state.visibleRecipes.isEmpty()) {
                 item { EmptyState("没有找到这道菜", "换个关键词或分类试试，也可以创建自己的菜谱。", actionText = "清空搜索", onAction = { actions.setSearch(""); actions.setCategory("全部") }) }
             } else {

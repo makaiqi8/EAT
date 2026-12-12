@@ -32,7 +32,7 @@ fun RecipeCard(
     JellyTile(modifier = modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             JellyImage(
-                model = recipe.imageRes,
+                model = if (recipe.coverUrl.isBlank()) recipe.imageRes else recipe.coverUrl,
                 contentDescription = recipe.title,
                 crop = true,
                 modifier = Modifier.size(width = 112.dp, height = 136.dp).clip(RoundedCornerShape(20.dp)),
@@ -40,6 +40,8 @@ fun RecipeCard(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                if (recipe.mustOrder) Text("必点菜", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                if (recipe.status != "PUBLISHED") Text("已下架", style = MaterialTheme.typography.labelMedium, color = MutedInk)
                 Spacer(Modifier.height(2.dp))
                 Text(recipe.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(recipe.description, style = MaterialTheme.typography.bodySmall, color = MutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -54,7 +56,7 @@ fun RecipeCard(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(recipe.difficulty, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    QuantityStepper(recipe.id, quantity, onQuantityChange)
+                    if (recipe.status == "PUBLISHED") QuantityStepper(recipe.id, quantity, onQuantityChange)
                 }
             }
         }
@@ -64,7 +66,7 @@ fun RecipeCard(
 @Composable
 fun MiniRecipe(recipe: Recipe, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.width(150.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick).background(Color.White).padding(8.dp)) {
-        JellyImage(recipe.imageRes, recipe.title, Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(17.dp)), crop = true)
+        JellyImage(if (recipe.coverUrl.isBlank()) recipe.imageRes else recipe.coverUrl, recipe.title, Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(17.dp)), crop = true)
         Spacer(Modifier.height(8.dp))
         Text(recipe.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${recipe.minutes} 分钟 · ${recipe.difficulty}", style = MaterialTheme.typography.bodySmall, color = MutedInk)

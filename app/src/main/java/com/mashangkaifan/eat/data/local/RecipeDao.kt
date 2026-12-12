@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface RecipeDao {
     @Transaction
-    @Query("SELECT * FROM recipes WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND deletedAt IS NULL ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM recipes WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND deletedAt IS NULL ORDER BY position, updatedAt DESC")
     fun observeRecipesWithDetails(ownerId: String, kitchenId: String): Flow<List<RecipeWithDetails>>
 
     @Transaction
@@ -19,6 +19,12 @@ interface RecipeDao {
 
     @Query("SELECT COUNT(*) FROM recipes WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
     suspend fun countRecipes(ownerId: String, kitchenId: String): Int
+
+    @Query("UPDATE recipes SET deletedAt = :timestamp WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    suspend fun markAllRecipesDeleted(ownerId: String, kitchenId: String, timestamp: Long): Int
+
+    @Query("SELECT COALESCE(MAX(position), 0) + 1 FROM recipes WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    suspend fun nextRecipePosition(ownerId: String, kitchenId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRecipe(recipe: RecipeEntity)

@@ -28,6 +28,42 @@ onBootstrap((e) => {
       maxRequests: 5,
       duration: 900,
     },
+    {
+      label: "POST /api/eat/kitchens/",
+      audience: "@auth",
+      maxRequests: 30,
+      duration: 60,
+    },
+    {
+      label: "POST /api/eat/orders/",
+      audience: "@auth",
+      maxRequests: 60,
+      duration: 60,
+    },
+    {
+      label: "POST /api/eat/recipes/",
+      audience: "@auth",
+      maxRequests: 60,
+      duration: 60,
+    },
+    {
+      label: "PATCH /api/eat/",
+      audience: "@auth",
+      maxRequests: 60,
+      duration: 60,
+    },
+    {
+      label: "DELETE /api/eat/",
+      audience: "@auth",
+      maxRequests: 60,
+      duration: 60,
+    },
+    {
+      label: "POST /api/eat/order-items/",
+      audience: "@auth",
+      maxRequests: 60,
+      duration: 60,
+    },
   ];
   e.next();
 });

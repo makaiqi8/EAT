@@ -14,6 +14,7 @@ data class IngredientEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val recipeId: String,
     val body: String,
+    val amount: String = "",
     val position: Int,
 )
 
@@ -44,16 +45,20 @@ data class CartItemEntity(
 
 @Entity(
     tableName = "orders",
-    indices = [Index(value = ["ownerId", "kitchenId"]), Index(value = ["clientOpId"], unique = true)],
+    indices = [Index(value = ["ownerId", "kitchenId"]), Index(value = ["clientOpId"], unique = true), Index("orderId")],
 )
 data class OrderEntity(
     @PrimaryKey val id: String,
+    val orderId: String = id,
+    val batchNumber: Int = 1,
+    val pickupCode: String = id,
     val ownerId: String,
     val kitchenId: String,
     val clientOpId: String,
     val status: String,
     val createdAt: String,
     val version: Long = 1,
+    val deletedAt: String? = null,
 )
 
 @Entity(
@@ -66,7 +71,10 @@ data class OrderItemEntity(
     val orderId: String,
     val recipeId: String,
     val titleSnapshot: String,
+    val specSnapshot: String = "",
     val quantity: Int,
+    val status: String = "ACTIVE",
+    val serverId: String = "",
 )
 
 @Entity(

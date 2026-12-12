@@ -8,4 +8,4 @@ if [[ ! -x "${ROOT}/.toolchain/pocketbase/pocketbase" ]]; then
 fi
 
 cd "${ROOT}"
-python3 -m unittest discover -s backend/tests -p 'test_slice_a.py' -v
+python3 -m unittest discover -s backend/tests -p 'test_slice_*.py' -v

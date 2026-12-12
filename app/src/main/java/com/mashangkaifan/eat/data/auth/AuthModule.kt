@@ -4,6 +4,7 @@ import android.content.Context
 import com.mashangkaifan.eat.BuildConfig
 import com.mashangkaifan.eat.data.UserPreferencesRepository
 import com.mashangkaifan.eat.data.local.EatDatabase
+import com.mashangkaifan.eat.data.orders.KitchenApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -26,6 +27,7 @@ object AuthModule {
     fun provideJson(): Json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        encodeDefaults = true
     }
 
     @Provides
@@ -47,6 +49,10 @@ object AuthModule {
     @Provides
     @Singleton
     fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideKitchenApi(retrofit: Retrofit): KitchenApi = retrofit.create(KitchenApi::class.java)
 
     @Provides
     @Singleton

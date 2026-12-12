@@ -230,3 +230,100 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         statements.forEach(db::execSQL)
     }
 }
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `new_orders`")
+        db.execSQL("DROP TABLE IF EXISTS `new_order_items`")
+        db.execSQL(
+            """
+            CREATE TABLE `new_orders` (
+                `id` TEXT NOT NULL,
+                `orderId` TEXT NOT NULL,
+                `batchNumber` INTEGER NOT NULL,
+                `pickupCode` TEXT NOT NULL,
+                `ownerId` TEXT NOT NULL,
+                `kitchenId` TEXT NOT NULL,
+                `clientOpId` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `createdAt` TEXT NOT NULL,
+                `version` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `new_orders`
+            SELECT `id`, `id`, 1, `id`, `ownerId`, `kitchenId`, `clientOpId`, `status`, `createdAt`, `version`
+            FROM `orders`
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE `new_order_items` (
+                `orderId` TEXT NOT NULL,
+                `recipeId` TEXT NOT NULL,
+                `titleSnapshot` TEXT NOT NULL,
+                `specSnapshot` TEXT NOT NULL,
+                `quantity` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `serverId` TEXT NOT NULL,
+                PRIMARY KEY(`orderId`, `recipeId`),
+                FOREIGN KEY(`orderId`) REFERENCES `orders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `new_order_items`
+            SELECT `orderId`, `recipeId`, `titleSnapshot`, '', `quantity`, 'ACTIVE', ''
+            FROM `order_items`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `order_items`")
+        db.execSQL("DROP TABLE `orders`")
+        db.execSQL("ALTER TABLE `new_orders` RENAME TO `orders`")
+        db.execSQL("ALTER TABLE `new_order_items` RENAME TO `order_items`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_orders_ownerId_kitchenId` ON `orders` (`ownerId`, `kitchenId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_orders_clientOpId` ON `orders` (`clientOpId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_orders_orderId` ON `orders` (`orderId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_order_items_orderId` ON `order_items` (`orderId`)")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `sync_operations` (
+                `clientOpId` TEXT NOT NULL,
+                `ownerId` TEXT NOT NULL,
+                `kitchenId` TEXT NOT NULL,
+                `payloadJson` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `attempts` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`clientOpId`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_operations_ownerId_kitchenId_status_createdAt` ON `sync_operations` (`ownerId`, `kitchenId`, `status`, `createdAt`)")
+    }
+}
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `coverUrl` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `visibility` TEXT NOT NULL DEFAULT 'PRIVATE'")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `servings` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `specsJson` TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `nutritionJson` TEXT NOT NULL DEFAULT '{}'")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `mustOrder` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `sales` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `ingredients` ADD COLUMN `amount` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `orders` ADD COLUMN `deletedAt` TEXT")
+    }
+}

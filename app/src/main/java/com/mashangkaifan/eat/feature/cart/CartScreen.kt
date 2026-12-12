@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,11 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import com.mashangkaifan.eat.data.AppUiState
 import com.mashangkaifan.eat.ui.AppActions
 import com.mashangkaifan.eat.ui.components.*
 import com.mashangkaifan.eat.ui.theme.MutedInk
+import kotlinx.coroutines.launch
 
 @Composable
 fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoHome: () -> Unit, onOrderComplete: () -> Unit) {
@@ -36,27 +37,48 @@ fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoH
                     val recipe = state.recipes.firstOrNull { it.id == item.recipeId } ?: return@items
                     JellyTile(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            JellyImage(recipe.imageRes, recipe.title, Modifier.size(86.dp).clip(RoundedCornerShape(20.dp)), crop = true)
+                            JellyImage(if (recipe.coverUrl.isBlank()) recipe.imageRes else recipe.coverUrl, recipe.title, Modifier.size(86.dp).clip(RoundedCornerShape(20.dp)), crop = true)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(recipe.title, style = MaterialTheme.typography.titleMedium)
                                 Text("${recipe.minutes} 分钟 · ${recipe.difficulty}", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                if (recipe.mustOrder) Text("必点菜", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                                 QuantityStepper(recipe.id, item.quantity) { actions.updateCart(recipe.id, it) }
                             }
-                            IconButton(onClick = { actions.removeCartItem(recipe.id) }) { Icon(Icons.Rounded.Delete, "删除${recipe.title}") }
+                            IconButton(onClick = { actions.removeCartItem(recipe.id) }, enabled = !recipe.mustOrder || state.canManageKitchen) {
+                                Icon(Icons.Rounded.Delete, "删除${recipe.title}")
+                            }
                         }
                     }
                 }
             }
             Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(26.dp), shadowElevation = 16.dp) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("共 ${state.cartCount} 份", style = MaterialTheme.typography.bodySmall, color = MutedInk)
-                        Text("确认后生成订单批次", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("共 ${state.cartCount} 份", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                            Text(
+                                when {
+                                    state.failedSyncCount > 0 -> "同步失败 ${state.failedSyncCount} 批"
+                                    state.pendingSyncCount > 0 -> "待同步 ${state.pendingSyncCount} 批"
+                                    else -> "确认后生成订单批次"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        PillButton(
+                            "提交订单",
+                            { scope.launch { if (actions.submitOrder()) onOrderComplete() } },
+                            Modifier.testTag("submit-order"),
+                            icon = Icons.Rounded.ShoppingCart,
+                            enabled = state.pendingSyncCount == 0 && state.failedSyncCount == 0,
+                        )
                     }
-                    PillButton("提交订单", {
-                        scope.launch { if (actions.submitOrder()) onOrderComplete() }
-                    }, Modifier.testTag("submit-order"), icon = Icons.Rounded.ShoppingCart)
+                    if (state.failedSyncCount > 0) {
+                        Spacer(Modifier.height(12.dp))
+                        PillButton("重试同步", { actions.retryFailedSync() }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Refresh)
+                    }
                 }
             }
         }
@@ -65,7 +87,7 @@ fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoH
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清空菜篮？") },
-            text = { Text("已选的 ${state.cartCount} 份菜都会被移除。") },
+            text = { Text(if (state.canManageKitchen) "已选的 ${state.cartCount} 份菜都会被移除。" else "非必点菜会被移除，必点菜将保留。") },
             confirmButton = { TextButton(onClick = { actions.clearCart(); confirmClear = false }) { Text("确认清空") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("保留") } },
         )

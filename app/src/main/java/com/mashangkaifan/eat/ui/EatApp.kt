@@ -15,6 +15,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.mashangkaifan.eat.R
 import com.mashangkaifan.eat.data.AppUiState
 import com.mashangkaifan.eat.feature.cart.CartScreen
+import com.mashangkaifan.eat.feature.categories.CategoryScreen
 import com.mashangkaifan.eat.feature.discover.DiscoverScreen
 import com.mashangkaifan.eat.feature.fridge.FridgeScreen
 import com.mashangkaifan.eat.feature.home.HomeScreen
@@ -26,6 +27,7 @@ import com.mashangkaifan.eat.feature.auth.AuthActions
 import com.mashangkaifan.eat.feature.auth.AuthUiState
 import com.mashangkaifan.eat.feature.recipe.AddRecipeScreen
 import com.mashangkaifan.eat.feature.recipe.RecipeDetailScreen
+import com.mashangkaifan.eat.feature.recipe.RecipeManagementScreen
 import com.mashangkaifan.eat.feature.settings.ThemeScreen
 import com.mashangkaifan.eat.ui.components.AppBottomBar
 import com.mashangkaifan.eat.ui.components.JellyBackground
@@ -93,6 +95,8 @@ fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authA
                             onPlan = { navigate(AppDestination.MealPlan) },
                             onFridge = { navigate(AppDestination.Fridge) },
                             onCart = { navigate(AppDestination.Cart) },
+                            onCategories = { navigate(AppDestination.Categories) },
+                            onManageRecipes = { navigate(AppDestination.RecipeManagement) },
                             onRandom = {
                                 actions.randomRecipe()?.let { navigate(AppDestination.RecipeDetail(it.id)) }
                             },
@@ -111,14 +115,21 @@ fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authA
                         )
                     }
                     entry<AppDestination.RecipeDetail> { key ->
-                        RecipeDetailScreen(key.recipeId, state, actions, onBack = ::goBack)
+                        RecipeDetailScreen(key.recipeId, state, actions, onBack = ::goBack, onEdit = { navigate(AppDestination.EditRecipe(key.recipeId)) })
                     }
                     entry<AppDestination.AddRecipe> {
-                        AddRecipeScreen(actions, onBack = ::goBack, onSaved = { id ->
+                        AddRecipeScreen(actions, onBack = ::goBack, state = state, onSaved = { id ->
                             backStack.removeLastOrNull()
                             navigate(AppDestination.RecipeDetail(id))
                         })
                     }
+                    entry<AppDestination.EditRecipe> { key ->
+                        AddRecipeScreen(actions, onBack = ::goBack, state = state, recipeId = key.recipeId, onSaved = { goBack() })
+                    }
+                    entry<AppDestination.RecipeManagement> {
+                        RecipeManagementScreen(state, actions, onEdit = { navigate(AppDestination.EditRecipe(it)) }, onBack = ::goBack)
+                    }
+                    entry<AppDestination.Categories> { CategoryScreen(state, actions, onBack = ::goBack) }
                     entry<AppDestination.Cart> {
                         CartScreen(
                             state, actions, onBack = ::goBack,

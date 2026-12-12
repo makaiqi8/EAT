@@ -7,6 +7,9 @@ import androidx.room.Room
 import com.mashangkaifan.eat.data.local.EatDatabase
 import com.mashangkaifan.eat.data.local.MIGRATION_1_2
 import com.mashangkaifan.eat.data.local.MIGRATION_2_3
+import com.mashangkaifan.eat.data.local.MIGRATION_3_4
+import com.mashangkaifan.eat.data.local.MIGRATION_4_5
+import com.mashangkaifan.eat.data.local.MIGRATION_5_6
 import com.mashangkaifan.eat.data.userPreferencesDataStore
 import dagger.Module
 import dagger.Provides
@@ -22,7 +25,7 @@ object PersistenceModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EatDatabase =
         Room.databaseBuilder(context, EatDatabase::class.java, "eat.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
     @Provides
