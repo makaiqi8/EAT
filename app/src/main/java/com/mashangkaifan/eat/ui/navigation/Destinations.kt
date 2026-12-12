@@ -13,6 +13,7 @@ sealed interface AppDestination : NavKey {
     @Serializable data class RecipeDetail(val recipeId: String) : AppDestination
     @Serializable data object AddRecipe : AppDestination
     @Serializable data object Cart : AppDestination
+    @Serializable data object Categories : AppDestination
     @Serializable data object MealPlan : AppDestination
     @Serializable data object Fridge : AppDestination
     @Serializable data object ThemeSettings : AppDestination

@@ -33,6 +33,7 @@ fun HomeScreen(
     onFridge: () -> Unit,
     onCart: () -> Unit,
     onRandom: () -> Unit,
+    onCategories: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -40,7 +41,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { HomeHeader(onAddRecipe) }
+            item { HomeHeader(onAddRecipe, onCategories) }
             item { HomeGreeting() }
             item { HomeHero(onRandom, onPlan, onFridge) }
             item {

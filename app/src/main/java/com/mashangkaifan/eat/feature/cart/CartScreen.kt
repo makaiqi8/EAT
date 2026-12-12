@@ -52,7 +52,11 @@ fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoH
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("共 ${state.cartCount} 份", style = MaterialTheme.typography.bodySmall, color = MutedInk)
-                        Text("确认后生成订单批次", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (state.pendingSyncCount > 0) "待同步 ${state.pendingSyncCount} 批" else "确认后生成订单批次",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     PillButton("提交订单", {
                         scope.launch { if (actions.submitOrder()) onOrderComplete() }

@@ -86,6 +86,16 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migration4To5CreatesSyncOperations() {
+        val databaseName = "migration-4-5.db"
+        helper.createDatabase(databaseName, 4).close()
+        helper.runMigrationsAndValidate(databaseName, 5, true, MIGRATION_4_5).use { database ->
+            val columns = columnNames(database, "sync_operations")
+            assertTrue(columns.containsAll(listOf("clientOpId", "ownerId", "kitchenId", "payloadJson", "status", "attempts", "createdAt", "updatedAt")))
+        }
+    }
+
     private fun columnNames(database: androidx.sqlite.db.SupportSQLiteDatabase, table: String): Set<String> =
         database.query("PRAGMA table_info($table)").use { cursor ->
             buildSet {

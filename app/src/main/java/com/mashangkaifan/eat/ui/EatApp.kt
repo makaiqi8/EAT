@@ -15,6 +15,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.mashangkaifan.eat.R
 import com.mashangkaifan.eat.data.AppUiState
 import com.mashangkaifan.eat.feature.cart.CartScreen
+import com.mashangkaifan.eat.feature.categories.CategoryScreen
 import com.mashangkaifan.eat.feature.discover.DiscoverScreen
 import com.mashangkaifan.eat.feature.fridge.FridgeScreen
 import com.mashangkaifan.eat.feature.home.HomeScreen
@@ -93,6 +94,7 @@ fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authA
                             onPlan = { navigate(AppDestination.MealPlan) },
                             onFridge = { navigate(AppDestination.Fridge) },
                             onCart = { navigate(AppDestination.Cart) },
+                            onCategories = { navigate(AppDestination.Categories) },
                             onRandom = {
                                 actions.randomRecipe()?.let { navigate(AppDestination.RecipeDetail(it.id)) }
                             },
@@ -119,6 +121,7 @@ fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authA
                             navigate(AppDestination.RecipeDetail(id))
                         })
                     }
+                    entry<AppDestination.Categories> { CategoryScreen(state, actions, onBack = ::goBack) }
                     entry<AppDestination.Cart> {
                         CartScreen(
                             state, actions, onBack = ::goBack,

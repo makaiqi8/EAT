@@ -34,6 +34,10 @@ interface AppActions {
     fun refreshKitchen()
     fun updateOrderStatus(orderId: String, status: String)
     fun toggleOrderItemCancelled(itemId: String)
+    fun createCategory(name: String)
+    fun renameCategory(categoryId: String, name: String)
+    fun moveCategory(categoryId: String, direction: String)
+    fun deleteCategory(categoryId: String)
     fun repeatOrder(orderId: String)
     fun addMeal(date: String, slot: String, recipeId: String)
     fun removeMeal(date: String, slot: String)
@@ -102,6 +106,42 @@ class AppViewModel @Inject constructor(
                 repository.toggleOrderItemCancelled(itemId)
             } catch (error: Exception) {
                 repository.showMessage(error.message ?: "订单明细更新失败")
+            }
+        }
+    }
+    override fun createCategory(name: String) {
+        viewModelScope.launch {
+            try {
+                repository.createCategory(name)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "分类创建失败")
+            }
+        }
+    }
+    override fun renameCategory(categoryId: String, name: String) {
+        viewModelScope.launch {
+            try {
+                repository.renameCategory(categoryId, name)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "分类重命名失败")
+            }
+        }
+    }
+    override fun moveCategory(categoryId: String, direction: String) {
+        viewModelScope.launch {
+            try {
+                repository.moveCategory(categoryId, direction)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "分类顺序更新失败")
+            }
+        }
+    }
+    override fun deleteCategory(categoryId: String) {
+        viewModelScope.launch {
+            try {
+                repository.deleteCategory(categoryId)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "分类删除失败")
             }
         }
     }

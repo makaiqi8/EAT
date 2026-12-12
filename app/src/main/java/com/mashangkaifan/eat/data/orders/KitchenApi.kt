@@ -131,6 +131,13 @@ interface KitchenApi {
         @Body request: ApiCategoryDirection,
     ): ApiCategory
 
+    @PATCH("api/eat/categories/{categoryId}")
+    suspend fun renameCategory(
+        @Header("Authorization") token: String,
+        @Path("categoryId") categoryId: String,
+        @Body request: ApiCategoryWrite,
+    ): ApiCategory
+
     @DELETE("api/eat/categories/{categoryId}")
     suspend fun deleteCategory(
         @Header("Authorization") token: String,

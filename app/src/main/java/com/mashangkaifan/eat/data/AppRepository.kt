@@ -5,6 +5,7 @@ import com.mashangkaifan.eat.data.auth.SessionStore
 import com.mashangkaifan.eat.data.local.CartItemEntity
 import com.mashangkaifan.eat.data.local.DatabaseSeeder
 import com.mashangkaifan.eat.data.local.EatDatabase
+import com.mashangkaifan.eat.data.local.SyncOperationEntity
 import com.mashangkaifan.eat.data.local.toCartItem
 import com.mashangkaifan.eat.data.local.toEntity
 import com.mashangkaifan.eat.data.local.toFoodPost
@@ -17,9 +18,14 @@ import com.mashangkaifan.eat.data.local.toRecipe
 import com.mashangkaifan.eat.data.orders.ApiBatchItemWrite
 import com.mashangkaifan.eat.data.orders.ApiBatchWrite
 import com.mashangkaifan.eat.data.orders.ApiCancellationWrite
+import com.mashangkaifan.eat.data.orders.ApiCategoryDirection
+import com.mashangkaifan.eat.data.orders.ApiCategoryWrite
 import com.mashangkaifan.eat.data.orders.ApiOrder
 import com.mashangkaifan.eat.data.orders.ApiStatusWrite
 import com.mashangkaifan.eat.data.orders.KitchenApi
+import com.mashangkaifan.eat.data.orders.OrderLocalStore
+import com.mashangkaifan.eat.data.orders.OrderSyncProcessor
+import com.mashangkaifan.eat.data.orders.OrderSyncScheduler
 import com.mashangkaifan.eat.data.orders.toDomainBatches
 import com.mashangkaifan.eat.data.orders.toDomainRecipe
 import java.time.LocalDateTime
@@ -39,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 private data class PersistedSnapshot(
     val recipes: List<Recipe> = emptyList(),
@@ -48,6 +55,7 @@ private data class PersistedSnapshot(
     val fridge: List<FridgeItem> = emptyList(),
     val messages: List<MessageItem> = emptyList(),
     val posts: List<FoodPost> = emptyList(),
+    val pendingSyncCount: Int = 0,
 )
 
 private data class TransientState(
@@ -56,6 +64,7 @@ private data class TransientState(
     val searchQuery: String = "",
     val snackbarMessage: String? = null,
     val canManageKitchen: Boolean = false,
+    val categories: List<KitchenCategory> = emptyList(),
 )
 
 private data class ScopedSnapshot(
@@ -70,10 +79,14 @@ class AppRepository @Inject constructor(
     internal val preferences: UserPreferencesRepository,
     internal val sessionStore: SessionStore,
     internal val kitchenApi: KitchenApi? = null,
+    private val syncScheduler: OrderSyncScheduler? = null,
+    private val syncProcessor: OrderSyncProcessor? = null,
 ) {
     private val transient = MutableStateFlow(TransientState())
     private val seeded = MutableStateFlow(false)
     private var exposedState: StateFlow<AppUiState>? = null
+    private val orderStore = OrderLocalStore(database)
+    private val json = Json { ignoreUnknownKeys = true }
     private val scopeFlow = combine(sessionStore.session, preferences.currentKitchenId) { session, kitchenId ->
         if (session == null) {
             LegacyDemoScope
@@ -109,6 +122,8 @@ class AppRepository @Inject constructor(
                 snackbarMessage = ui.snackbarMessage,
                 isLoading = !isSeeded,
                 canManageKitchen = ui.canManageKitchen,
+                categories = ui.categories,
+                pendingSyncCount = snapshot.pendingSyncCount,
             )
         }.stateIn(scope, SharingStarted.Eagerly, AppUiState(isLoading = true))
         exposedState = result
@@ -138,13 +153,15 @@ class AppRepository @Inject constructor(
         val second = combine(
             database.messageDao().observeMessages(ownerId, kitchenId),
             database.postDao().observePosts(ownerId, kitchenId),
-        ) { messages, posts -> messages to posts }
+            database.syncOperationDao().observePendingCount(ownerId, kitchenId),
+        ) { messages, posts, pending -> Triple(messages, posts, pending) }
         combine(first, second) { snapshot, social ->
             ScopedSnapshot(
                 scope,
                 snapshot.copy(
                     messages = social.first.map { it.toMessageItem() },
                     posts = social.second.map { it.toFoodPost() },
+                    pendingSyncCount = social.third,
                 ),
             )
         }
@@ -165,20 +182,35 @@ class AppRepository @Inject constructor(
         val session = sessionStore.current() ?: return false
         val cart = database.orderDao().observeCart(scope.ownerId, scope.kitchenId).first()
         if (cart.isEmpty()) return false
-        val response = api.submitBatch(
-            session.token,
-            scope.kitchenId,
-            ApiBatchWrite(
-                clientOpId = UUID.randomUUID().toString(),
-                items = cart.map { ApiBatchItemWrite(it.recipeId, it.quantity, "标准") },
+        val now = System.currentTimeMillis()
+        val clientOpId = UUID.randomUUID().toString()
+        val operation = SyncOperationEntity(
+            clientOpId = clientOpId,
+            ownerId = scope.ownerId,
+            kitchenId = scope.kitchenId,
+            payloadJson = json.encodeToString(
+                ApiBatchWrite.serializer(),
+                ApiBatchWrite(
+                    clientOpId = clientOpId,
+                    items = cart.map { ApiBatchItemWrite(it.recipeId, it.quantity, "标准") },
+                ),
             ),
+            status = "PENDING",
+            attempts = 0,
+            createdAt = now,
+            updatedAt = now,
         )
-        database.withTransaction {
-            replaceRemoteOrder(scope, response)
-            database.orderDao().clearCart(scope.ownerId, scope.kitchenId)
-        }
-        showMessage("订单批次已提交到厨房")
+        database.withTransaction { database.syncOperationDao().upsert(operation) }
+        syncScheduler?.enqueue(scope)
+        showMessage("订单已加入同步队列")
         return true
+    }
+
+    suspend fun drainSyncQueue() {
+        val scope = currentScope()
+        val api = kitchenApi ?: return
+        val processor = syncProcessor ?: OrderSyncProcessor(database, sessionStore, api)
+        processor.processPending(scope)
     }
 
     private suspend fun submitLocalOrder(scope: AccountScope): Boolean = database.withTransaction {
@@ -217,15 +249,21 @@ class AppRepository @Inject constructor(
         val recipes = api.recipes(session.token, scope.kitchenId)
         val orders = api.orders(session.token, scope.kitchenId)
         val members = api.members(session.token, scope.kitchenId)
+        val categories = api.categories(session.token, scope.kitchenId)
         database.withTransaction {
             recipes.items.forEach { remote ->
                 val recipe = remote.toDomainRecipe()
                 database.recipeDao().upsertRecipe(recipe.toEntity(scope.ownerId, scope.kitchenId), emptyList(), emptyList())
             }
-            replaceRemoteOrders(scope, orders.items)
+            orderStore.replaceOrders(scope, orders.items)
         }
         val canManage = members.items.any { it.userId == scope.ownerId && (it.role == "OWNER" || it.role == "ADMIN") }
-        transient.update { it.copy(canManageKitchen = canManage) }
+        transient.update {
+            it.copy(
+                canManageKitchen = canManage,
+                categories = categories.items.map { category -> KitchenCategory(category.id, category.name, category.position) },
+            )
+        }
     }
 
     internal suspend fun refreshOrders() {
@@ -233,14 +271,57 @@ class AppRepository @Inject constructor(
         val scope = currentScope()
         val session = sessionStore.current() ?: return
         val orders = api.orders(session.token, scope.kitchenId)
-        database.withTransaction { replaceRemoteOrders(scope, orders.items) }
+        database.withTransaction { orderStore.replaceOrders(scope, orders.items) }
+    }
+
+    suspend fun refreshCategories() {
+        val api = kitchenApi ?: return
+        val scope = currentScope()
+        val session = sessionStore.current() ?: return
+        val categories = api.categories(session.token, scope.kitchenId)
+        transient.update {
+            it.copy(categories = categories.items.map { category -> KitchenCategory(category.id, category.name, category.position) })
+        }
+    }
+
+    suspend fun createCategory(name: String) {
+        val api = kitchenApi ?: return
+        val scope = currentScope()
+        val session = sessionStore.current() ?: return
+        api.createCategory(session.token, scope.kitchenId, ApiCategoryWrite(name.trim()))
+        refreshCategories()
+        showMessage("分类已创建")
+    }
+
+    suspend fun renameCategory(categoryId: String, name: String) {
+        val api = kitchenApi ?: return
+        val session = sessionStore.current() ?: return
+        api.renameCategory(session.token, categoryId, ApiCategoryWrite(name.trim()))
+        refreshCategories()
+        showMessage("分类已重命名")
+    }
+
+    suspend fun moveCategory(categoryId: String, direction: String) {
+        val api = kitchenApi ?: return
+        val session = sessionStore.current() ?: return
+        api.moveCategory(session.token, categoryId, ApiCategoryDirection(direction))
+        refreshCategories()
+        showMessage("分类顺序已更新")
+    }
+
+    suspend fun deleteCategory(categoryId: String) {
+        val api = kitchenApi ?: return
+        val session = sessionStore.current() ?: return
+        api.deleteCategory(session.token, categoryId)
+        refreshCategories()
+        showMessage("分类已删除")
     }
 
     suspend fun updateOrderStatus(orderId: String, status: String) {
         val api = kitchenApi ?: return
         val session = sessionStore.current() ?: return
         val response = api.updateOrderStatus(session.token, orderId, ApiStatusWrite(status))
-        database.withTransaction { replaceRemoteOrder(currentScope(), response) }
+        database.withTransaction { orderStore.replaceOrder(currentScope(), response) }
         showMessage("订单状态已更新")
     }
 
@@ -253,25 +334,8 @@ class AppRepository @Inject constructor(
             itemId,
             ApiCancellationWrite(cancelled = current?.status != "CANCELLED"),
         )
-        database.withTransaction { replaceRemoteOrder(currentScope(), response) }
+        database.withTransaction { orderStore.replaceOrder(currentScope(), response) }
         showMessage("订单明细已更新")
-    }
-
-    private suspend fun replaceRemoteOrders(scope: AccountScope, remoteOrders: List<ApiOrder>) {
-        database.orderDao().deleteOrders(scope.ownerId, scope.kitchenId)
-        remoteOrders.forEach { insertRemoteBatches(scope, it) }
-    }
-
-    private suspend fun replaceRemoteOrder(scope: AccountScope, remoteOrder: ApiOrder) {
-        database.orderDao().deleteOrder(scope.ownerId, scope.kitchenId, remoteOrder.id)
-        insertRemoteBatches(scope, remoteOrder)
-    }
-
-    private suspend fun insertRemoteBatches(scope: AccountScope, remoteOrder: ApiOrder) {
-        remoteOrder.toDomainBatches().forEach { batch ->
-            database.orderDao().insertOrder(batch.toEntity(scope.ownerId, scope.kitchenId, batch.batchId))
-            database.orderDao().insertOrderItems(batch.toItemEntities(emptyList()))
-        }
     }
 
     suspend fun repeatOrder(orderId: String) {

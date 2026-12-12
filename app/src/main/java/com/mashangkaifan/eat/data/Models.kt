@@ -35,6 +35,8 @@ data class Order(
     val itemCount: Int get() = items.sumOf { it.quantity }
 }
 
+data class KitchenCategory(val id: String, val name: String, val position: Int)
+
 data class MealPlanEntry(val date: String, val slot: String, val recipeId: String)
 
 data class FridgeItem(
@@ -80,6 +82,8 @@ data class AppUiState(
     val snackbarMessage: String? = null,
     val isLoading: Boolean = false,
     val canManageKitchen: Boolean = false,
+    val categories: List<KitchenCategory> = emptyList(),
+    val pendingSyncCount: Int = 0,
 ) {
     val cartCount: Int get() = cart.sumOf { it.quantity }
     val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->
