@@ -1,0 +1,66 @@
+{
+  "name": "scrcpy-mcp",
+  "version": "0.6.0",
+  "mcpName": "io.github.JuanCF/scrcpy-mcp",
+  "description": "MCP server for Android device control via ADB and scrcpy — gives AI agents vision and control over Android devices",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "android",
+    "adb",
+    "scrcpy",
+    "model-context-protocol",
+    "ai",
+    "automation",
+    "mobile",
+    "screen-control"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JuanCF/scrcpy-mcp.git"
+  },
+  "author": "Juan C. Flores",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "scrcpy-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix",
+    "prepublishOnly": "npm run build",
+    "pack:bundle": "rm -rf node_modules && npm ci --omit=dev --omit=optional && mcpb pack",
+    "pack:publish": "smithery mcp publish ./scrcpy-mcp.mcpb -n JuanCF/scrcpy-mcp",
+    "build:launcher": "node scripts/build-launcher.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24",
+    "eslint": "^10.0.2",
+    "tsup": "^8.5.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1",
+    "vitest": "^4.0.18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "zod": "^4.3.6"
+  },
+  "optionalDependencies": {
+    "ffmpeg-static": "^5.3.0"
+  }
+}

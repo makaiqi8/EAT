@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.DS_Store
+.vscode/
+.idea/
+coverage/
+*.tgz
+opencode.json
+.mcp.json
+*.mcpb
+# Audio/screen recordings produced by the MCP tools
+*.wav
+*.opus
+*.mp4

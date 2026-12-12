@@ -1,0 +1,572 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { execAdbShell, resolveSerial, getDeviceProperty } from "../utils/adb.js"
+import {
+  getSession,
+  hasActiveSession,
+  sendControlMessage,
+  serializeInjectKeycode,
+  serializeInjectText,
+  serializeInjectTouchEvent,
+  serializeInjectScrollEvent,
+} from "../utils/scrcpy.js"
+import { ACTION_DOWN, ACTION_UP, ACTION_MOVE } from "../utils/constants.js"
+
+const KEYCODE_MAP: Record<string, number> = {
+  HOME: 3,
+  BACK: 4,
+  CALL: 5,
+  END_CALL: 6,
+  VOLUME_UP: 24,
+  VOLUME_DOWN: 25,
+  POWER: 26,
+  CAMERA: 27,
+  ENTER: 66,
+  DELETE: 67,
+  TAB: 61,
+  MENU: 82,
+  APP_SWITCH: 187,
+  DPAD_UP: 19,
+  DPAD_DOWN: 20,
+  DPAD_LEFT: 21,
+  DPAD_RIGHT: 22,
+  DPAD_CENTER: 23,
+  WAKEUP: 224,
+  SLEEP: 223,
+  MEDIA_PLAY_PAUSE: 85,
+  MEDIA_NEXT: 87,
+  MEDIA_PREVIOUS: 88,
+  BRIGHTNESS_UP: 221,
+  BRIGHTNESS_DOWN: 220,
+  NOTIFICATION: 83,
+}
+
+const POINTER_ID_GENERIC_FINGER = BigInt(-2)
+
+function escapeTextForShell(text: string): string {
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/'/g, "\\'")
+    .replace(/ /g, "%s")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/\{/g, "\\{")
+    .replace(/\}/g, "\\}")
+    .replace(/\|/g, "\\|")
+    .replace(/;/g, "\\;")
+    .replace(/</g, "\\<")
+    .replace(/>/g, "\\>")
+    .replace(/&/g, "\\&")
+    .replace(/\*/g, "\\*")
+    .replace(/\?/g, "\\?")
+    .replace(/\$/g, "\\$")
+    .replace(/`/g, "\\`")
+    .replace(/!/g, "\\!")
+}
+
+function resolveKeycode(keycode: string | number): number {
+  if (typeof keycode === "number") {
+    return keycode
+  }
+  const upperKey = keycode.toUpperCase()
+  if (KEYCODE_MAP[upperKey] !== undefined) {
+    return KEYCODE_MAP[upperKey]
+  }
+  const parsed = parseInt(keycode, 10)
+  if (isNaN(parsed)) {
+    throw new Error(`Unknown keycode: ${keycode}`)
+  }
+  return parsed
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function sendTouchEvent(
+  serial: string,
+  action: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  pressure: number
+): void {
+  const msg = serializeInjectTouchEvent(
+    action, POINTER_ID_GENERIC_FINGER, x, y, width, height, pressure
+  )
+  sendControlMessage(serial, msg)
+}
+
+// Callers pass NATIVE display coordinates (matching ui_dump / ui_find_element
+// and `input tap`). The scrcpy touch protocol, however, requires the message's
+// screenSize to exactly equal the downscaled video frame size, or the server
+// silently drops the event. So scale native coords into frame space. max_size
+// preserves aspect ratio and session.screenSize is kept in the frame's
+// orientation, so the x and y factors are equal.
+function nativeToFrame(
+  serial: string,
+  x: number,
+  y: number
+): { x: number; y: number; width: number; height: number } {
+  const session = getSession(serial)
+  if (!session) throw new Error(`No session for ${serial}`)
+  const { width: nativeW, height: nativeH } = session.screenSize
+  const { width: frameW, height: frameH } = session.frameSize
+  return {
+    x: Math.round((x * frameW) / nativeW),
+    y: Math.round((y * frameH) / nativeH),
+    width: frameW,
+    height: frameH,
+  }
+}
+
+async function tapViaScrcpy(serial: string, x: number, y: number): Promise<void> {
+  const { x: fx, y: fy, width, height } = nativeToFrame(serial, x, y)
+
+  sendTouchEvent(serial, ACTION_DOWN, fx, fy, width, height, 1.0)
+  await sleep(10)
+  sendTouchEvent(serial, ACTION_UP, fx, fy, width, height, 0.0)
+}
+
+async function swipeViaScrcpy(
+  serial: string,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  duration: number
+): Promise<void> {
+  const start = nativeToFrame(serial, x1, y1)
+  const end = nativeToFrame(serial, x2, y2)
+  const { width, height } = start
+
+  const steps = Math.max(2, Math.floor(duration / 16))
+  const dx = (end.x - start.x) / steps
+  const dy = (end.y - start.y) / steps
+  const stepDelay = duration / steps
+
+  sendTouchEvent(serial, ACTION_DOWN, start.x, start.y, width, height, 1.0)
+  await sleep(stepDelay)
+
+  for (let i = 1; i < steps; i++) {
+    const x = Math.round(start.x + dx * i)
+    const y = Math.round(start.y + dy * i)
+    sendTouchEvent(serial, ACTION_MOVE, x, y, width, height, 1.0)
+    await sleep(stepDelay)
+  }
+
+  sendTouchEvent(serial, ACTION_UP, end.x, end.y, width, height, 0.0)
+}
+
+async function longPressViaScrcpy(
+  serial: string,
+  x: number,
+  y: number,
+  duration: number
+): Promise<void> {
+  const { x: fx, y: fy, width, height } = nativeToFrame(serial, x, y)
+
+  sendTouchEvent(serial, ACTION_DOWN, fx, fy, width, height, 1.0)
+  await sleep(duration)
+  sendTouchEvent(serial, ACTION_UP, fx, fy, width, height, 0.0)
+}
+
+/**
+ * The wheel amounts for a scroll of dx, dy (positive dx scrolls right, positive
+ * dy scrolls down). Android's AXIS_HSCROLL is positive to the right, but its
+ * AXIS_VSCROLL is positive for a wheel turned away from the user, which scrolls
+ * up, so dy is negated. Scaled to the ±16 range serializeInjectScrollEvent takes.
+ */
+export function scrollWheelAmounts(dx: number, dy: number): { hScroll: number; vScroll: number } {
+  return { hScroll: dx * 16, vScroll: dy === 0 ? 0 : -dy * 16 }
+}
+
+/**
+ * Where an ADB swipe for a scroll of dx, dy ends. The finger moves against the
+ * scroll: scrolling down means dragging the content up.
+ */
+export function scrollSwipeEnd(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  distance: number
+): { x: number; y: number } {
+  return {
+    x: Math.max(0, Math.round(x - dx * distance)),
+    y: Math.max(0, Math.round(y - dy * distance)),
+  }
+}
+
+async function scrollViaScrcpy(
+  serial: string,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number
+): Promise<void> {
+  const { x: fx, y: fy, width, height } = nativeToFrame(serial, x, y)
+  const { hScroll, vScroll } = scrollWheelAmounts(dx, dy)
+
+  sendControlMessage(serial, serializeInjectScrollEvent(fx, fy, width, height, hScroll, vScroll))
+}
+
+async function keyEventViaScrcpy(serial: string, keycode: number): Promise<void> {
+  sendControlMessage(serial, serializeInjectKeycode(ACTION_DOWN, keycode))
+  await sleep(10)
+  sendControlMessage(serial, serializeInjectKeycode(ACTION_UP, keycode))
+}
+
+async function inputTextViaScrcpy(serial: string, text: string): Promise<void> {
+  sendControlMessage(serial, serializeInjectText(text))
+}
+
+// Shared output schema for input/gesture tools: success, a message, and which
+// path delivered the input (a session falls back to ADB when its send fails).
+const actionOutputSchema = {
+  success: z.boolean().describe("Whether the input action was dispatched to the device"),
+  message: z.string().describe("Human-readable description of the action performed"),
+  source: z.enum(["scrcpy", "adb"]).describe("Mechanism that delivered the input (scrcpy session or adb)"),
+}
+
+function actionOk(message: string, source: "scrcpy" | "adb") {
+  return {
+    content: [{ type: "text" as const, text: message }],
+    structuredContent: { success: true, message, source },
+  }
+}
+
+function actionError(message: string, extra: Record<string, unknown> = {}) {
+  return {
+    content: [{
+      type: "text" as const,
+      text: JSON.stringify({ error: true, message, ...extra }),
+    }],
+    isError: true as const,
+  }
+}
+
+export function registerInputTools(server: McpServer): void {
+  server.registerTool(
+    "tap",
+    {
+      description: "Tap at the specified screen coordinates",
+      inputSchema: {
+        x: z.number().int().nonnegative().describe("X coordinate"),
+        y: z.number().int().nonnegative().describe("Y coordinate"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Tap Screen",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ x, y, serial }) => {
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await tapViaScrcpy(s, x, y)
+            return actionOk(`Tapped at (${x}, ${y})`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[tap] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        await execAdbShell(s, `input tap ${x} ${y}`)
+        return actionOk(`Tapped at (${x}, ${y})`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+
+  server.registerTool(
+    "swipe",
+    {
+      description: "Perform a swipe gesture from one point to another",
+      inputSchema: {
+        x1: z.number().int().nonnegative().describe("Start X coordinate"),
+        y1: z.number().int().nonnegative().describe("Start Y coordinate"),
+        x2: z.number().int().nonnegative().describe("End X coordinate"),
+        y2: z.number().int().nonnegative().describe("End Y coordinate"),
+        duration: z.number().int().positive().optional().default(300).describe("Duration in milliseconds"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Swipe Gesture",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ x1, y1, x2, y2, duration, serial }) => {
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await swipeViaScrcpy(s, x1, y1, x2, y2, duration)
+            return actionOk(`Swiped from (${x1}, ${y1}) to (${x2}, ${y2}) in ${duration}ms`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[swipe] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        await execAdbShell(s, `input swipe ${x1} ${y1} ${x2} ${y2} ${duration}`)
+        return actionOk(`Swiped from (${x1}, ${y1}) to (${x2}, ${y2}) in ${duration}ms`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+
+  server.registerTool(
+    "long_press",
+    {
+      description: "Perform a long press at the specified coordinates",
+      inputSchema: {
+        x: z.number().int().nonnegative().describe("X coordinate"),
+        y: z.number().int().nonnegative().describe("Y coordinate"),
+        duration: z.number().int().positive().optional().default(500).describe("Duration in milliseconds"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Long Press",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ x, y, duration, serial }) => {
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await longPressViaScrcpy(s, x, y, duration)
+            return actionOk(`Long pressed at (${x}, ${y}) for ${duration}ms`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[long_press] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        await execAdbShell(s, `input swipe ${x} ${y} ${x} ${y} ${duration}`)
+        return actionOk(`Long pressed at (${x}, ${y}) for ${duration}ms`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+
+  server.registerTool(
+    "drag_drop",
+    {
+      description: "Perform a drag and drop gesture from one point to another. Uses input draganddrop on Android 8.0+ (API 26), falls back to swipe on older versions.",
+      inputSchema: {
+        startX: z.number().int().nonnegative().describe("Start X coordinate"),
+        startY: z.number().int().nonnegative().describe("Start Y coordinate"),
+        endX: z.number().int().nonnegative().describe("End X coordinate"),
+        endY: z.number().int().nonnegative().describe("End Y coordinate"),
+        duration: z.number().int().positive().optional().default(300).describe("Duration in milliseconds"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Drag and Drop",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ startX, startY, endX, endY, duration, serial }) => {
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await swipeViaScrcpy(s, startX, startY, endX, endY, duration)
+            return actionOk(`Dragged from (${startX}, ${startY}) to (${endX}, ${endY}) in ${duration}ms`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[drag_drop] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        const sdkStr = await getDeviceProperty(s, "ro.build.version.sdk")
+        const sdkLevel = parseInt(sdkStr, 10)
+
+        if (!isNaN(sdkLevel) && sdkLevel >= 26) {
+          await execAdbShell(s, `input draganddrop ${startX} ${startY} ${endX} ${endY} ${duration}`)
+          return actionOk(`Dragged from (${startX}, ${startY}) to (${endX}, ${endY}) in ${duration}ms`, "adb")
+        }
+
+        console.error(`[drag_drop] SDK ${sdkLevel} < 26, using swipe fallback`)
+        await execAdbShell(s, `input swipe ${startX} ${startY} ${endX} ${endY} ${duration}`)
+        return actionOk(`Dragged from (${startX}, ${startY}) to (${endX}, ${endY}) in ${duration}ms (swipe fallback)`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+
+  server.registerTool(
+    "input_text",
+    {
+      description: "Type text into the currently focused input field",
+      inputSchema: {
+        text: z.string().describe("Text to type"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Type Text",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ text, serial }) => {
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await inputTextViaScrcpy(s, text)
+            return actionOk(`Typed: "${text}"`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[input_text] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        const escaped = escapeTextForShell(text)
+        await execAdbShell(s, `input text "${escaped}"`)
+        return actionOk(`Typed: "${text}"`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+
+  server.registerTool(
+    "key_event",
+    {
+      description: "Send a key event to the device. Supports keycodes like HOME, BACK, ENTER, VOLUME_UP, etc.",
+      inputSchema: {
+        keycode: z.union([z.string(), z.number()]).describe("Keycode name (e.g., 'HOME', 'BACK') or numeric value"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Send Key Event",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ keycode, serial }) => {
+      let code: number
+      try {
+        code = resolveKeycode(keycode)
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message, {
+          hint: "Use a known keycode name (HOME, BACK, ENTER, VOLUME_UP, etc.) or a numeric value.",
+        })
+      }
+
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await keyEventViaScrcpy(s, code)
+            return actionOk(`Sent key event: ${keycode} (${code})`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[key_event] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        await execAdbShell(s, `input keyevent ${code}`)
+        return actionOk(`Sent key event: ${keycode} (${code})`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+
+  server.registerTool(
+    "scroll",
+    {
+      description: "Scroll at the specified position, like a mouse wheel: positive dy reveals the content below, negative dy the content above. dx and dy are scroll amounts in the -1 to 1 range (one wheel notch each way); without a session they become a short ADB swipe.",
+      inputSchema: {
+        x: z.number().int().nonnegative().describe("X coordinate to scroll at"),
+        y: z.number().int().nonnegative().describe("Y coordinate to scroll at"),
+        dx: z.number().describe("Horizontal scroll amount (negative=left, positive=right: reveals the content to the right)"),
+        dy: z.number().describe("Vertical scroll amount (negative=up, positive=down: reveals the content below)"),
+        serial: z.string().optional().describe("Device serial number"),
+      },
+      outputSchema: actionOutputSchema,
+      annotations: {
+        title: "Scroll",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ x, y, dx, dy, serial }) => {
+      try {
+        const s = await resolveSerial(serial)
+
+        if (hasActiveSession(s)) {
+          try {
+            await scrollViaScrcpy(s, x, y, dx, dy)
+            return actionOk(`Scrolled at (${x}, ${y}) with delta (${dx}, ${dy})`, "scrcpy")
+          } catch (error) {
+            const err = error as Error
+            console.error(`[scroll] scrcpy failed, falling back to ADB: ${err.message}`)
+          }
+        }
+
+        const duration = 300
+        const distance = 100
+
+        const end = scrollSwipeEnd(x, y, dx, dy, distance)
+
+        await execAdbShell(s, `input swipe ${x} ${y} ${end.x} ${end.y} ${duration}`)
+        return actionOk(`Scrolled at (${x}, ${y}) with delta (${dx}, ${dy})`, "adb")
+      } catch (error) {
+        const err = error as Error
+        return actionError(err.message)
+      }
+    }
+  )
+}

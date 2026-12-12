@@ -1,0 +1,220 @@
+import { execFile } from "child_process"
+import { promisify } from "util"
+import { ADB_PATH, DEFAULT_TIMEOUT } from "./constants.js"
+
+const execFileAsync = promisify(execFile)
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+}
+
+export interface DeviceInfo {
+  serial: string;
+  state: "device" | "unauthorized" | "offline" | string;
+  model?: string;
+  product?: string;
+  transportId?: string;
+}
+
+export async function execAdb(
+  args: string[],
+  timeout: number = DEFAULT_TIMEOUT
+): Promise<ExecResult> {
+  try {
+    const { stdout, stderr } = await execFileAsync(ADB_PATH, args, {
+      timeout,
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    return { stdout: stdout.toString(), stderr: stderr.toString() };
+  } catch (error: unknown) {
+    const err = error as { stderr?: string; stdout?: string; message?: string };
+    throw new Error(
+      `ADB command failed: ${ADB_PATH} ${args.join(" ")}\n${err.stderr || err.message || String(error)}`,
+      { cause: error }
+    );
+  }
+}
+
+/**
+ * Wait out a restart of adbd on the device, as `adb tcpip` and `adb usb` start
+ * one: first for the device to drop off, then for it to come back. Waiting only
+ * for it to be there can return before the restart begins. Throws if it does
+ * not come back within returnTimeoutMs.
+ */
+export async function waitForAdbdRestart(
+  serial: string,
+  dropTimeoutMs: number = 5000,
+  returnTimeoutMs: number = 20000
+): Promise<void> {
+  const dropDeadline = Date.now() + dropTimeoutMs;
+  while (Date.now() < dropDeadline) {
+    try {
+      await execAdb(["-s", serial, "get-state"], 2000);
+    } catch {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  await execAdb(["-s", serial, "wait-for-device"], returnTimeoutMs);
+}
+
+export async function execAdbRaw(
+  args: string[],
+  timeout: number = DEFAULT_TIMEOUT
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const proc = execFile(ADB_PATH, args, {
+      timeout,
+      maxBuffer: 50 * 1024 * 1024,
+      encoding: "buffer",
+    });
+
+    proc.stdout?.on("data", (chunk: Buffer) => {
+      chunks.push(chunk);
+    });
+
+    proc.on("close", (code) => {
+      if (code === 0) {
+        resolve(Buffer.concat(chunks));
+      } else {
+        reject(new Error(`ADB command exited with code ${code}`));
+      }
+    });
+
+    proc.on("error", (err) => {
+      reject(err);
+    });
+  });
+}
+
+export async function execAdbShell(
+  serial: string,
+  command: string,
+  timeout?: number
+): Promise<string> {
+  const { stdout } = await execAdb(["-s", serial, "shell", command], timeout);
+  return stdout.trim();
+}
+
+/**
+ * Parse the output of `adb devices -l` into structured device info.
+ *
+ * Exported separately from getDevices() so the parsing can be tested against
+ * real-world output without spawning adb.
+ *
+ * Carriage returns are stripped first. On Windows, adb emits CRLF line endings
+ * and can also place a stray CR *inside* a device line. That matters because
+ * JavaScript's `.` does not match a carriage return (the dot excludes LF, CR,
+ * LS and PS), so `(.*)$` stops dead at the CR and the anchored `$` then fails.
+ * Device lines silently failed to match and the caller reported
+ * "No Android devices connected" despite a connected, authorized device.
+ */
+export function parseDeviceList(stdout: string): DeviceInfo[] {
+  const lines = stdout.replace(/\r/g, "").trim().split("\n").slice(1);
+
+  const devices: DeviceInfo[] = [];
+
+  for (const line of lines) {
+    if (!line.trim()) continue;
+
+    const match = line.match(
+      /^(\S+)\s+(no permissions|\S+)(?:\s+(.*))?$/
+    );
+
+    if (match) {
+      const serial = match[1];
+      const state = match[2];
+      const info = match[3] || "";
+
+      const modelMatch = info.match(/model:(\S+)/);
+      const productMatch = info.match(/product:(\S+)/);
+      const transportIdMatch = info.match(/transport_id:(\d+)/);
+
+      devices.push({
+        serial,
+        state,
+        model: modelMatch?.[1],
+        product: productMatch?.[1],
+        transportId: transportIdMatch?.[1],
+      });
+    }
+  }
+
+  return devices;
+}
+
+export async function getDevices(): Promise<DeviceInfo[]> {
+  const { stdout } = await execAdb(["devices", "-l"]);
+  return parseDeviceList(stdout);
+}
+
+export async function resolveSerial(serial?: string): Promise<string> {
+  if (serial) {
+    return serial;
+  }
+
+  const envSerial = process.env.ANDROID_SERIAL;
+  if (envSerial) {
+    return envSerial;
+  }
+
+  const devices = await getDevices();
+
+  if (devices.length === 0) {
+    throw new Error("No Android devices connected");
+  }
+
+  const authorizedDevices = devices.filter((d) => d.state === "device");
+
+  if (authorizedDevices.length === 0) {
+    const unauthorized = devices.find((d) => d.state === "unauthorized");
+    if (unauthorized) {
+      throw new Error(
+        `Device ${unauthorized.serial} is unauthorized. Please authorize USB debugging on the device.`
+      );
+    }
+    throw new Error("No authorized Android devices connected");
+  }
+
+  if (authorizedDevices.length > 1) {
+    const serials = authorizedDevices.map((d) => d.serial).join(", ");
+    throw new Error(
+      `Multiple devices connected. Specify serial parameter. Available: [${serials}]`
+    );
+  }
+
+  return authorizedDevices[0].serial;
+}
+
+export async function getScreenSize(
+  serial: string
+): Promise<{ width: number; height: number }> {
+  const output = await execAdbShell(serial, "wm size");
+
+  const match = output.match(/Physical size:\s*(\d+)x(\d+)/);
+  if (match) {
+    return {
+      width: parseInt(match[1], 10),
+      height: parseInt(match[2], 10),
+    };
+  }
+
+  const overrideMatch = output.match(/Override size:\s*(\d+)x(\d+)/);
+  if (overrideMatch) {
+    return {
+      width: parseInt(overrideMatch[1], 10),
+      height: parseInt(overrideMatch[2], 10),
+    };
+  }
+
+  throw new Error(`Could not parse screen size from output: ${output}`);
+}
+
+export async function getDeviceProperty(
+  serial: string,
+  property: string
+): Promise<string> {
+  return execAdbShell(serial, `getprop ${property}`);
+}
