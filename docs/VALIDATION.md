@@ -255,3 +255,36 @@
 - 未连接设备，未执行真实进程重启、硬件 Keystore、视觉检查或真机交互。
 - 代码提交 `0ec21fd` 已全部通过 GitHub 检查：push CI `48962406209`、push CodeQL `48962406229`、PR CI `48962410060`、PR CodeQL `48962410061`；草稿 PR `#10` 未合并。
 - 可选 `tools/scrcpy-mcp` 的 70 条 Dependabot 告警仍未合并修复，不纳入本业务块完成声明。
+
+## SL-003 追加主块：分类管理与可靠离线队列（2026-12-12）
+
+### 源码与本地验证
+
+- 代码提交：`73b0057ade65a94b7ae1fec15e6ea881a9eb0289`；分支仍为 `feat/sl-003`，未合并 `main`。
+- 分类页支持列表、新建、重命名、上移／下移和删除；仅创建者／管理员显示写操作，服务端继续强制复核角色。
+- Room 升级 schema 5，新增 `sync_operations`；队列主键与批次 `clientOpId` 相同。WorkManager 2.12 按账号＋厨房执行唯一串行任务，使用网络约束和指数退避。
+- 同步成功后的权威订单写入、状态成功标记和清篮位于同一 Room 事务；失败保留菜篮，最多 5 次后标记 `FAILED`。本块不宣称所有实体的完整冲突解决。
+- `bash scripts/backend-test.sh`：18/18 通过，0 失败。
+- `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease`：BUILD SUCCESSFUL；Android 37/37，0 失败、0 错误、0 跳过。
+- 新增分类数据层测试覆盖新建、重命名、换向和删除；3 项队列测试覆盖入队不直接请求、同步成功后清篮、重复 drain 不重复提交、失败保留／恢复及 5 次上限；Room 4→5 迁移测试通过。
+- Debug 与 Release Lint 均为 0 错误、21 条 Warning。新增提示主要来自 Hilt Worker 1.3.0 与 Gradle／其他依赖的新版本提示；不为消除提示升级 AGP 9 或 Kotlin。
+- Hilt Worker 扩展固定 1.3.0，Hilt 运行时／处理器保持 2.56.2。已实测 Hilt 2.59 需要 AGP 9，与当前 AGP 8.13.2 不兼容，因此未进行无关构建系统升级。
+- 当前 Debug APK SHA-256：`738a7d4c42c3b2625d8393aa23865c5f3ffe1e3ec0ea8f43d8073250bea0c6f7`。
+- 当前 Release AAB SHA-256：`07ffad22ef1ea4eb573c32eb74a656b167ba75435f5262c98c0a7c543917fe6f`。该 AAB 只是构建验证产物，不是生产签名商店包。
+- `python3 scripts/verify_public_source.py` 与 `git diff --check` 均通过。
+
+### 验证边界
+
+- Robolectric 使用独立 `EatTestApplication`，避免未执行 Hilt 注入的 JVM 环境访问生产 `workerFactory`；这不等于真实 Hilt Worker 设备注入或 WorkManager 调度验收。
+- 未连接设备，未执行安装启动、屏幕视觉检查、真实进程强制停止／重启、硬件 Keystore 或真实网络退避；本地 JVM 结果不能替代这些项目。
+- 达到 5 次后的 `FAILED` 状态已有数据层测试，专门界面重试入口仍待后续交互完善；完整菜谱详情字段也未在本主块实现。
+- 未配置生产上传密钥，未执行真实 GitHub 签名 Draft Release 或 Google Play 上传；本地后端不等于云部署。
+- 可选 `tools/scrcpy-mcp` 的 70 条 Dependabot 告警仍未解决，不纳入本业务块完成声明。
+
+### GitHub Checks
+
+- 代码提交 `73b0057` 的 push CI `48971994431`：成功。
+- 代码提交 `73b0057` 的 push CodeQL `48971994421`：成功。
+- 草稿 PR `#10` 的 CI `48971999518`：成功，Dependency review 成功。
+- 草稿 PR `#10` 的 CodeQL `48971999498`：成功。
+- 四个运行均绑定完整提交 `73b0057ade65a94b7ae1fec15e6ea881a9eb0289`；PR 未合并。后续仅文档的 `[skip ci]` 提交不新增业务验证。

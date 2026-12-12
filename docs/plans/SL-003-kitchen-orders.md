@@ -1,6 +1,6 @@
 # SL-003 厨房、菜谱、分类与核心订单批次实施计划
 
-状态：主实施块已完成本地验证；完整分类管理页、WorkManager 离线队列和真机验收仍待补齐
+状态：厨房订单主块及分类管理／WorkManager 离线队列已完成本地验证；菜谱详情完整字段和真机验收仍待补齐
 
 > **For agentic workers:** 使用当前会话内联执行，不再拆成多个子切片；先写权限／事务测试，再做一次主实施和整体验证。
 
@@ -8,11 +8,11 @@
 
 **架构：** PocketBase 是共享菜谱、分类、主单、批次和明细的权威来源；Room 保存 Android 离线快照和每人独立菜篮。订单主单与批次分开，明细保存菜名／规格／数量快照及 ACTIVE/CANCELLED 状态。普通成员只读自己的订单，创建者／管理员管理全部订单；聚会不在本切片实现。
 
-**技术：** PocketBase JSVM、Room 3→4 migration、Retrofit/kotlinx.serialization、Compose、Python unittest、Robolectric/MockWebServer。
+**技术：** PocketBase JSVM、Room 3→4／4→5 migration、Retrofit/kotlinx.serialization、WorkManager 2.12＋Hilt Worker、Compose、Python unittest、Robolectric/MockWebServer。
 
 ## 全局约束
 
-- 不做价格、金额、支付、库存、商业化额度、厨房克隆、聚会、联系人、云部署或完整 WorkManager 同步。
+- 不做价格、金额、支付、库存、商业化额度、厨房克隆、聚会、联系人、云部署或全实体完整冲突解决。
 - 写接口使用 PocketBase 原生限流前缀独立桶；直接集合 API 默认锁定，所有写操作走受控 JSVM 命令。
 - 提交批次必须事务化并支持 `clientOpId` 幂等；失败不得留下主单、批次或明细。
 - Android 页面不直接请求网络；AppRepository 在数据层调用 API，页面观察 Flow。
@@ -46,4 +46,16 @@ bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleR
 python3 scripts/handoff.py --check --root /home/makaiqi/projects/EAT
 ```
 
-只报告实际结果；未执行真机、硬件 Keystore、完整离线队列或 Play 上传时保留缺口。
+只报告实际结果；未执行真机、硬件 Keystore、真实 WorkManager 进程恢复或 Play 上传时保留缺口。
+
+## 追加主块：分类管理与可靠离线队列（已完成本地验证）
+
+- 分类页支持列表、新建、重命名、上移／下移和删除；仅创建者／管理员可写，服务端复核权限。
+- Room 先记录 `SyncOperation`，再按账号＋厨房创建唯一 WorkManager 任务；网络约束、指数退避、失败次数上限和服务端幂等共同避免重复订单。
+- 同步成功才清空菜篮并写入权威订单；离线时不得显示为已同步完成。
+- 使用 WorkManager 2.12.0、`@HiltWorker`、`HiltWorkerFactory` 和 `Configuration.Provider`，移除默认初始化器。
+- 新增 Room 4→5 `sync_operations` 表与测试，保留既有订单和分类数据。
+
+实际验收：后端 18/18、Android 37/37 通过，Debug APK、Release AAB 与 Debug／Release Lint 成功，Lint 均为 0 错误、21 条依赖版本提示。分类测试覆盖新建、重命名、换向和删除；队列测试覆盖先入队、成功后清篮、重复 drain 幂等、失败保留／恢复及 5 次上限，Room 4→5 测试通过。代码提交为 `73b0057`；真机、真实进程重启、完整菜谱详情字段和生产发布仍不在本次完成声明内。
+
+远端验收：push CI `48971994431`、push CodeQL `48971994421`、PR CI `48971999518`、PR CodeQL `48971999498` 均成功；草稿 PR `#10` 未合并。
