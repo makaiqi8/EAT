@@ -22,6 +22,8 @@ import com.mashangkaifan.eat.feature.home.HomeScreen
 import com.mashangkaifan.eat.feature.contacts.ContactsScreen
 import com.mashangkaifan.eat.feature.gathering.GatheringsScreen
 import com.mashangkaifan.eat.feature.gathering.GatheringDetailScreen
+import com.mashangkaifan.eat.feature.gathering.InviteQrDialog
+import com.mashangkaifan.eat.feature.gathering.QrJoinDialog
 import com.mashangkaifan.eat.feature.social.SocialActions
 import com.mashangkaifan.eat.data.social.SocialUiState
 import com.mashangkaifan.eat.feature.orders.OrdersScreen
@@ -44,6 +46,8 @@ import com.mashangkaifan.eat.ui.navigation.AppDestination
 fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authActions: AuthActions, socialState: SocialUiState, socialActions: SocialActions) {
     val backStack = rememberNavBackStack(AppDestination.Home)
     val snackbar = remember { SnackbarHostState() }
+    var showInviteCode by remember { mutableStateOf<String?>(null) }
+    var showQrJoin by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var current by remember { mutableStateOf(backStack.lastOrNull() as? AppDestination ?: AppDestination.Home) }
     val topLevels = remember { bottomItems.map { it.destination } }
@@ -111,14 +115,14 @@ fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authA
                     entry<AppDestination.Discover> { DiscoverScreen(state, onRecipe = { navigate(AppDestination.RecipeDetail(it)) }) }
                     entry<AppDestination.Contacts> { ContactsScreen(socialState, socialActions, onGatherings={ navigate(AppDestination.Gatherings) }) }
                     entry<AppDestination.Gatherings> {
-                        GatheringsScreen(socialState, socialActions, onBack=::goBack, onGathering={ navigate(AppDestination.GatheringDetail(it)) })
+                        GatheringsScreen(socialState, socialActions, onBack=::goBack, onGathering={ navigate(AppDestination.GatheringDetail(it)) }, onScanQr={ showQrJoin=true })
                     }
                     entry<AppDestination.GatheringDetail> { key ->
                         val gathering = socialState.gatherings.firstOrNull { it.id == key.gatheringId }
                         if (gathering == null) ErrorState("聚会不存在、已退出或无权查看", ::goBack)
                         else GatheringDetailScreen(gathering, state.ownerId, onBack=::goBack,
                             onEnter={ actions.enterGathering(gathering); selectTop(AppDestination.Home) },
-                            onLeave={ socialActions.leave(it); goBack() }, onEnd=socialActions::end, onQr=null,
+                            onLeave={ socialActions.leave(it); goBack() }, onEnd=socialActions::end, onQr={ showInviteCode=gathering.inviteCode },
                             onUpdate={ title, visibility -> socialActions.updateGathering(gathering.id, title, visibility) })
                     }
                     entry<AppDestination.Profile> {
@@ -160,6 +164,8 @@ fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authA
             )
             }
         }
+        showInviteCode?.let { code -> InviteQrDialog(code, onDismiss={ showInviteCode=null }) }
+        if (showQrJoin) QrJoinDialog(onCode={ socialActions.join(it); showQrJoin=false }, onDismiss={ showQrJoin=false })
     }
 }
 
