@@ -253,5 +253,5 @@
 
 - 主实施块不代表完整分类管理页、完整离线队列或 SL-003 全部页面已完成；未实现 WorkManager 唯一离线队列。
 - 未连接设备，未执行真实进程重启、硬件 Keystore、视觉检查或真机交互。
-- 最新 SL-003 提交待 GitHub CI／CodeQL 验证；不提前宣称远端全绿。
+- 代码提交 `0ec21fd` 已全部通过 GitHub 检查：push CI `48962406209`、push CodeQL `48962406229`、PR CI `48962410060`、PR CodeQL `48962410061`；草稿 PR `#10` 未合并。
 - 可选 `tools/scrcpy-mcp` 的 70 条 Dependabot 告警仍未合并修复，不纳入本业务块完成声明。
