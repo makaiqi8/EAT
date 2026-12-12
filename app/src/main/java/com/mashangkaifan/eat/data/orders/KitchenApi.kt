@@ -10,12 +10,44 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 
 @Serializable
+data class ApiRecipeIngredient(val name: String, val amount: String = "")
+
+@Serializable
+data class ApiRecipeSpec(
+    val name: String,
+    val serving: String = "",
+    val ingredients: List<ApiRecipeIngredient> = emptyList(),
+)
+
+@Serializable
+data class ApiRecipeNutrition(
+    val calories: Double = 0.0,
+    val protein: Double = 0.0,
+    val carbs: Double = 0.0,
+    val fat: Double = 0.0,
+)
+
+@Serializable
 data class ApiRecipe(
     val id: String,
     val title: String,
     val description: String = "",
     val category: String = "未分类",
     val status: String = "PUBLISHED",
+    val visibility: String = "PRIVATE",
+    val coverUrl: String = "",
+    val rating: Double = 5.0,
+    val tags: List<String> = emptyList(),
+    val ingredients: List<ApiRecipeIngredient> = emptyList(),
+    val steps: List<String> = emptyList(),
+    val specs: List<ApiRecipeSpec> = emptyList(),
+    val nutrition: ApiRecipeNutrition = ApiRecipeNutrition(),
+    val minutes: Int = 30,
+    val difficulty: String = "家常",
+    val servings: Int = 1,
+    val position: Int = 0,
+    val mustOrder: Boolean = false,
+    val sales: Int = 0,
 )
 
 @Serializable
@@ -25,6 +57,17 @@ data class ApiRecipeWrite(
     val category: String,
     val status: String = "PUBLISHED",
     val visibility: String = "PRIVATE",
+    val coverUrl: String = "",
+    val rating: Double = 5.0,
+    val tags: List<String> = emptyList(),
+    val ingredients: List<ApiRecipeIngredient> = emptyList(),
+    val steps: List<String> = emptyList(),
+    val specs: List<ApiRecipeSpec> = emptyList(),
+    val nutrition: ApiRecipeNutrition = ApiRecipeNutrition(),
+    val minutes: Int = 30,
+    val difficulty: String = "家常",
+    val servings: Int = 1,
+    val mustOrder: Boolean = false,
 )
 
 @Serializable
@@ -41,6 +84,9 @@ data class ApiCategoryWrite(val name: String)
 
 @Serializable
 data class ApiCategoryDirection(val direction: String)
+
+@Serializable
+data class ApiRecipeBulkWrite(val recipeIds: List<String>, val status: String)
 
 @Serializable
 data class ApiMember(val id: String, val userId: String, val role: String)
@@ -97,83 +143,67 @@ data class ApiStatusWrite(val status: String)
 @Serializable
 data class ApiCancellationWrite(val cancelled: Boolean)
 
+@Serializable
+data class ApiQuantityWrite(val quantity: Int)
+
+@Serializable
+data class ApiOrderBulkWrite(val orderIds: List<String>, val status: String)
+
 interface KitchenApi {
     @GET("api/eat/kitchens/{kitchenId}/recipes")
-    suspend fun recipes(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-    ): ApiRecipeList
+    suspend fun recipes(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String): ApiRecipeList
 
     @POST("api/eat/kitchens/{kitchenId}/recipes")
-    suspend fun createRecipe(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-        @Body request: ApiRecipeWrite,
-    ): ApiRecipe
+    suspend fun createRecipe(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String, @Body request: ApiRecipeWrite): ApiRecipe
+
+    @PATCH("api/eat/recipes/{recipeId}")
+    suspend fun updateRecipe(@Header("Authorization") token: String, @Path("recipeId") recipeId: String, @Body request: ApiRecipeWrite): ApiRecipe
+
+    @DELETE("api/eat/recipes/{recipeId}")
+    suspend fun deleteRecipe(@Header("Authorization") token: String, @Path("recipeId") recipeId: String)
+
+    @POST("api/eat/recipes/{recipeId}/sort")
+    suspend fun moveRecipe(@Header("Authorization") token: String, @Path("recipeId") recipeId: String, @Body request: ApiCategoryDirection): ApiRecipe
+
+    @POST("api/eat/kitchens/{kitchenId}/recipes/bulk")
+    suspend fun bulkRecipes(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String, @Body request: ApiRecipeBulkWrite): ApiRecipeList
 
     @GET("api/eat/kitchens/{kitchenId}/categories")
-    suspend fun categories(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-    ): ApiCategoryList
+    suspend fun categories(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String): ApiCategoryList
 
     @POST("api/eat/kitchens/{kitchenId}/categories")
-    suspend fun createCategory(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-        @Body request: ApiCategoryWrite,
-    ): ApiCategory
+    suspend fun createCategory(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String, @Body request: ApiCategoryWrite): ApiCategory
 
     @PATCH("api/eat/categories/{categoryId}")
-    suspend fun moveCategory(
-        @Header("Authorization") token: String,
-        @Path("categoryId") categoryId: String,
-        @Body request: ApiCategoryDirection,
-    ): ApiCategory
+    suspend fun moveCategory(@Header("Authorization") token: String, @Path("categoryId") categoryId: String, @Body request: ApiCategoryDirection): ApiCategory
 
     @PATCH("api/eat/categories/{categoryId}")
-    suspend fun renameCategory(
-        @Header("Authorization") token: String,
-        @Path("categoryId") categoryId: String,
-        @Body request: ApiCategoryWrite,
-    ): ApiCategory
+    suspend fun renameCategory(@Header("Authorization") token: String, @Path("categoryId") categoryId: String, @Body request: ApiCategoryWrite): ApiCategory
 
     @DELETE("api/eat/categories/{categoryId}")
-    suspend fun deleteCategory(
-        @Header("Authorization") token: String,
-        @Path("categoryId") categoryId: String,
-    )
+    suspend fun deleteCategory(@Header("Authorization") token: String, @Path("categoryId") categoryId: String)
 
     @GET("api/eat/kitchens/{kitchenId}/members")
-    suspend fun members(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-    ): ApiMemberList
+    suspend fun members(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String): ApiMemberList
 
     @GET("api/eat/kitchens/{kitchenId}/orders")
-    suspend fun orders(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-    ): ApiOrderList
+    suspend fun orders(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String): ApiOrderList
 
     @POST("api/eat/kitchens/{kitchenId}/order-batches")
-    suspend fun submitBatch(
-        @Header("Authorization") token: String,
-        @Path("kitchenId") kitchenId: String,
-        @Body request: ApiBatchWrite,
-    ): ApiOrder
+    suspend fun submitBatch(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String, @Body request: ApiBatchWrite): ApiOrder
 
     @POST("api/eat/orders/{orderId}/status")
-    suspend fun updateOrderStatus(
-        @Header("Authorization") token: String,
-        @Path("orderId") orderId: String,
-        @Body request: ApiStatusWrite,
-    ): ApiOrder
+    suspend fun updateOrderStatus(@Header("Authorization") token: String, @Path("orderId") orderId: String, @Body request: ApiStatusWrite): ApiOrder
+
+    @POST("api/eat/kitchens/{kitchenId}/orders/bulk")
+    suspend fun bulkUpdateOrders(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String, @Body request: ApiOrderBulkWrite): ApiOrderList
 
     @POST("api/eat/order-items/{itemId}/cancellation")
-    suspend fun cancelItem(
-        @Header("Authorization") token: String,
-        @Path("itemId") itemId: String,
-        @Body request: ApiCancellationWrite,
-    ): ApiOrder
+    suspend fun cancelItem(@Header("Authorization") token: String, @Path("itemId") itemId: String, @Body request: ApiCancellationWrite): ApiOrder
+
+    @PATCH("api/eat/order-items/{itemId}")
+    suspend fun updateOrderItemQuantity(@Header("Authorization") token: String, @Path("itemId") itemId: String, @Body request: ApiQuantityWrite): ApiOrder
+
+    @DELETE("api/eat/order-items/{itemId}")
+    suspend fun deleteOrderItem(@Header("Authorization") token: String, @Path("itemId") itemId: String): ApiOrder
 }

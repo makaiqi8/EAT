@@ -38,6 +38,15 @@ interface SyncOperationDao {
     @Query("UPDATE sync_operations SET status = :status, attempts = :attempts, updatedAt = :updatedAt WHERE clientOpId = :clientOpId")
     suspend fun updateStatus(clientOpId: String, status: String, attempts: Int, updatedAt: Long)
 
+    @Query("SELECT * FROM sync_operations WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND status = 'FAILED' ORDER BY createdAt LIMIT 1")
+    suspend fun nextFailed(ownerId: String, kitchenId: String): SyncOperationEntity?
+
+    @Query("UPDATE sync_operations SET status = 'PENDING', attempts = 0, updatedAt = :updatedAt WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND status = 'FAILED'")
+    suspend fun requeueFailed(ownerId: String, kitchenId: String, updatedAt: Long): Int
+
     @Query("SELECT COUNT(*) FROM sync_operations WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND status = 'PENDING'")
     fun observePendingCount(ownerId: String, kitchenId: String): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM sync_operations WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND status = 'FAILED'")
+    fun observeFailedCount(ownerId: String, kitchenId: String): Flow<Int>
 }

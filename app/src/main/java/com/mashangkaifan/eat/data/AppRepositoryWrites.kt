@@ -3,24 +3,18 @@ package com.mashangkaifan.eat.data
 import com.mashangkaifan.eat.R
 import com.mashangkaifan.eat.data.local.CartItemEntity
 import com.mashangkaifan.eat.data.local.toEntity
-import com.mashangkaifan.eat.data.local.toIngredientEntities
-import com.mashangkaifan.eat.data.local.toStepEntities
-import com.mashangkaifan.eat.data.orders.ApiRecipeWrite
-import com.mashangkaifan.eat.data.orders.toDomainRecipe
-import java.util.UUID
+import kotlinx.coroutines.flow.first
 
 suspend fun AppRepository.addToCart(recipeId: String) {
     val scope = currentScope()
     database.recipeDao().getRecipeWithDetails(recipeId, scope.ownerId, scope.kitchenId) ?: return
     val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId)
-    database.orderDao().upsertCartItem(
-        CartItemEntity(
-            ownerId = scope.ownerId,
-            kitchenId = scope.kitchenId,
-            recipeId = recipeId,
-            quantity = (existing?.quantity ?: 0) + 1,
-        ),
-    )
+    database.orderDao().upsertCartItem(CartItemEntity(
+        ownerId = scope.ownerId,
+        kitchenId = scope.kitchenId,
+        recipeId = recipeId,
+        quantity = (existing?.quantity ?: 0) + 1,
+    ))
     showMessage("已加入菜篮")
 }
 
@@ -33,6 +27,10 @@ suspend fun AppRepository.updateCart(recipeId: String, delta: Int) {
     }
     val quantity = existing.quantity + delta
     if (quantity <= 0) {
+        if (isRequiredForMember(recipeId)) {
+            showMessage("必点菜不能移除，创建者或管理员可调整")
+            return
+        }
         database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, recipeId)
     } else {
         database.orderDao().upsertCartItem(existing.copy(quantity = quantity))
@@ -40,25 +38,20 @@ suspend fun AppRepository.updateCart(recipeId: String, delta: Int) {
 }
 
 suspend fun AppRepository.removeCartItem(recipeId: String) {
+    if (isRequiredForMember(recipeId)) {
+        showMessage("必点菜不能移除，创建者或管理员可调整")
+        return
+    }
     val scope = currentScope()
     database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, recipeId)
 }
 
 suspend fun AppRepository.clearCart() {
     val scope = currentScope()
-    database.orderDao().clearCart(scope.ownerId, scope.kitchenId)
-}
-
-suspend fun AppRepository.addMeal(date: String, slot: String, recipeId: String) {
-    val scope = currentScope()
-    database.recipeDao().getRecipeWithDetails(recipeId, scope.ownerId, scope.kitchenId) ?: return
-    database.mealPlanDao().upsertPlan(MealPlanEntry(date, slot, recipeId).toEntity(scope.ownerId, scope.kitchenId))
-    showMessage("已加入$slot")
-}
-
-suspend fun AppRepository.removeMeal(date: String, slot: String) {
-    val scope = currentScope()
-    database.mealPlanDao().deletePlan(scope.ownerId, scope.kitchenId, date, slot)
+    val required = requiredRecipeIdsForMember()
+    database.orderDao().observeCart(scope.ownerId, scope.kitchenId).first().forEach { item ->
+        if (item.recipeId !in required) database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, item.recipeId)
+    }
 }
 
 suspend fun AppRepository.addRecipe(
@@ -74,30 +67,8 @@ suspend fun AppRepository.addRecipe(
         showMessage("请填写菜谱名称")
         return null
     }
-    val scope = currentScope()
-    if (kitchenApi != null && scope.ownerId != LegacyDemoScope.ownerId) {
-        val session = sessionStore.current() ?: return null
-        val remote = kitchenApi.createRecipe(
-            session.token,
-            scope.kitchenId,
-            ApiRecipeWrite(
-                title = name.trim(),
-                description = description.trim(),
-                category = category.trim().ifBlank { "未分类" },
-            ),
-        )
-        val recipe = remote.toDomainRecipe()
-        database.recipeDao().upsertRecipe(
-            recipe = recipe.toEntity(scope.ownerId, scope.kitchenId),
-            ingredients = emptyList(),
-            steps = emptyList(),
-        )
-        showMessage("菜谱已保存到厨房")
-        return remote.id
-    }
-    val id = "local-${UUID.randomUUID()}"
-    val recipe = Recipe(
-        id = id,
+    return saveRecipe(null, Recipe(
+        id = "",
         title = name.trim(),
         description = description.trim().ifBlank { "还没写描述，先记下这道家的味道。" },
         category = category,
@@ -108,14 +79,19 @@ suspend fun AppRepository.addRecipe(
         tags = listOf("我的菜谱"),
         ingredients = ingredients.ifEmpty { listOf("食材待补充") },
         steps = steps.ifEmpty { listOf("步骤待补充") },
-    )
-    database.recipeDao().upsertRecipe(
-        recipe = recipe.toEntity(scope.ownerId, scope.kitchenId),
-        ingredients = recipe.toIngredientEntities(),
-        steps = recipe.toStepEntities(),
-    )
-    showMessage("菜谱已保存")
-    return id
+    ))
+}
+
+suspend fun AppRepository.addMeal(date: String, slot: String, recipeId: String) {
+    val scope = currentScope()
+    database.recipeDao().getRecipeWithDetails(recipeId, scope.ownerId, scope.kitchenId) ?: return
+    database.mealPlanDao().upsertPlan(MealPlanEntry(date, slot, recipeId).toEntity(scope.ownerId, scope.kitchenId))
+    showMessage("已加入$slot")
+}
+
+suspend fun AppRepository.removeMeal(date: String, slot: String) {
+    val scope = currentScope()
+    database.mealPlanDao().deletePlan(scope.ownerId, scope.kitchenId, date, slot)
 }
 
 suspend fun AppRepository.addFridgeItem(name: String, amount: String): Boolean {
@@ -124,14 +100,12 @@ suspend fun AppRepository.addFridgeItem(name: String, amount: String): Boolean {
         return false
     }
     val scope = currentScope()
-    database.fridgeDao().upsertItem(
-        FridgeItem(
-            id = "food-${UUID.randomUUID()}",
-            name = name.trim(),
-            amount = amount.trim().ifBlank { "适量" },
-            daysLeft = 7,
-        ).toEntity(scope.ownerId, scope.kitchenId),
-    )
+    database.fridgeDao().upsertItem(FridgeItem(
+        id = "food-${java.util.UUID.randomUUID()}",
+        name = name.trim(),
+        amount = amount.trim().ifBlank { "适量" },
+        daysLeft = 7,
+    ).toEntity(scope.ownerId, scope.kitchenId))
     showMessage("食材已放入冰箱")
     return true
 }

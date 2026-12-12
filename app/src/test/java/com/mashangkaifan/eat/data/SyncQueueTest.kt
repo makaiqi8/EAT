@@ -125,4 +125,50 @@ class SyncQueueTest {
         repository.drainSyncQueue()
         assertEquals(5, api.submitCount)
     }
+
+
+    @Test
+    fun pendingOperationPreventsDuplicateSubmission() = runTest {
+        val recipeId = repository.addRecipe("离线菜", "", "热菜", 15, "简单")!!
+        repository.addToCart(recipeId)
+        assertTrue(repository.submitOrder())
+
+        assertEquals(false, repository.submitOrder())
+        repository.drainSyncQueue()
+
+        assertEquals(1, api.submitCount)
+    }
+
+    @Test
+    fun cartAdditionsAfterEnqueueSurviveSuccessfulSync() = runTest {
+        val recipeId = repository.addRecipe("离线菜", "", "热菜", 15, "简单")!!
+        repository.addToCart(recipeId)
+        assertTrue(repository.submitOrder())
+        repository.addToCart(recipeId)
+
+        repository.drainSyncQueue()
+
+        val cart = database.orderDao().observeCart("user-a", "kitchen-a").first()
+        assertEquals(1, cart.size)
+        assertEquals(1, cart.single().quantity)
+    }
+
+    @Test
+    fun failedOperationCanBeRetriedWithSameClientOpId() = runTest {
+        val recipeId = repository.addRecipe("离线菜", "", "热菜", 15, "简单")!!
+        repository.addToCart(recipeId)
+        assertTrue(repository.submitOrder())
+        val queued = database.syncOperationDao().nextPending("user-a", "kitchen-a")!!
+        api.submitError = RuntimeException("offline")
+        repeat(5) { repository.drainSyncQueue() }
+        api.submitError = null
+
+        assertTrue(repository.retryFailedSync())
+        assertEquals("PENDING", database.syncOperationDao().getOperation(queued.clientOpId)?.status)
+        repository.drainSyncQueue()
+
+        assertEquals(6, api.submitCount)
+        assertEquals(queued.clientOpId, api.lastBatch?.clientOpId)
+        assertEquals("SUCCEEDED", database.syncOperationDao().getOperation(queued.clientOpId)?.status)
+    }
 }

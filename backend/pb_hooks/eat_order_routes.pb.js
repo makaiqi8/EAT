@@ -73,7 +73,7 @@ routerAdd("DELETE", "/api/eat/categories/{categoryId}", (e) => {
   }
   const kitchenId = category.getString("kitchenId");
   if (!utils.isManager(utils.role(e.app, e.auth.id, kitchenId))) return utils.notFound(e);
-  const recipes = e.app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && category = {:category}", "", 1, 0, { kitchenId, category: category.getString("name") });
+  const recipes = e.app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && category = {:category} && deletedAt = ''", "", 1, 0, { kitchenId, category: category.getString("name") });
   if (recipes.length) return utils.conflict(e, "分类仍有菜谱，请先移动内容后再删除。");
   e.app.delete(category);
   return e.json(200, { deleted: true });
@@ -86,7 +86,7 @@ routerAdd("GET", "/api/eat/kitchens/{kitchenId}/orders", (e) => {
   const role = utils.role(e.app, e.auth.id, kitchenId);
   if (!role) return utils.notFound(e);
   const manager = utils.isManager(role);
-  const filter = manager ? "kitchenId = {:kitchenId}" : "kitchenId = {:kitchenId} && ownerId = {:ownerId}";
+  const filter = manager ? "kitchenId = {:kitchenId} && deletedAt = ''" : "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''";
   const records = e.app.findRecordsByFilter("orders", filter, "-created", 0, 0, { kitchenId, ownerId: e.auth.id });
   return e.json(200, { items: records.map((order) => utils.serializeOrder(e.app, order)) });
 });
@@ -95,7 +95,8 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
   if (!e.auth) return e.unauthorizedError("需要登录后继续。", {});
   const utils = require(__hooks + "/eat_order_utils.js");
   const kitchenId = e.request.pathValue("kitchenId");
-  if (!utils.role(e.app, e.auth.id, kitchenId)) return utils.notFound(e);
+  const role = utils.role(e.app, e.auth.id, kitchenId);
+  if (!role) return utils.notFound(e);
   const body = e.requestInfo().body || {};
   const clientOpId = body.clientOpId;
   if (!utils.validClientOpId(clientOpId) || !Array.isArray(body.items) || !body.items.length || body.items.length > 100) {
@@ -113,6 +114,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
   let result;
   try {
     e.app.runInTransaction((txApp) => {
+      utils.assertRequiredRecipes(txApp, kitchenId, e.auth.id, role, body.items);
       const sanitized = [];
       for (const input of body.items) {
         const quantity = Number(input.quantity);
@@ -133,7 +135,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
       }
 
       let order;
-      const existing = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && ownerId = {:ownerId}", "-created", 1, 0, { kitchenId, ownerId: e.auth.id });
+      const existing = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''", "-created", 1, 0, { kitchenId, ownerId: e.auth.id });
       if (existing.length) {
         order = existing[0];
         if (order.getString("status") === "CANCELLED") throw new Error("cancelled order");
@@ -179,6 +181,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
         return e.json(200, utils.serializeOrder(e.app, order));
       }
     } catch (_) {}
+    if (String(error).includes("required recipes")) return utils.conflict(e, "普通成员的订单必须包含全部必点菜。");
     if (String(error).includes("cancelled order")) return utils.conflict(e, "已取消订单不能继续加菜。");
     return utils.badRequest(e, "订单明细、菜谱状态或数量无效，未创建批次。");
   }

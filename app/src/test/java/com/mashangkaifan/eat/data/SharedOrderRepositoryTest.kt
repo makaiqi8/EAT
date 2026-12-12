@@ -8,23 +8,7 @@ import com.mashangkaifan.eat.data.auth.AuthSession
 import com.mashangkaifan.eat.data.auth.SessionStore
 import com.mashangkaifan.eat.data.local.DatabaseSeeder
 import com.mashangkaifan.eat.data.local.EatDatabase
-import com.mashangkaifan.eat.data.orders.ApiBatch
-import com.mashangkaifan.eat.data.orders.ApiBatchWrite
-import com.mashangkaifan.eat.data.orders.ApiCancellationWrite
-import com.mashangkaifan.eat.data.orders.ApiCategory
-import com.mashangkaifan.eat.data.orders.ApiCategoryDirection
-import com.mashangkaifan.eat.data.orders.ApiCategoryList
-import com.mashangkaifan.eat.data.orders.ApiCategoryWrite
-import com.mashangkaifan.eat.data.orders.ApiMember
-import com.mashangkaifan.eat.data.orders.ApiMemberList
-import com.mashangkaifan.eat.data.orders.ApiOrder
-import com.mashangkaifan.eat.data.orders.ApiOrderItem
-import com.mashangkaifan.eat.data.orders.ApiOrderList
-import com.mashangkaifan.eat.data.orders.ApiRecipe
-import com.mashangkaifan.eat.data.orders.ApiRecipeList
-import com.mashangkaifan.eat.data.orders.ApiRecipeWrite
-import com.mashangkaifan.eat.data.orders.ApiStatusWrite
-import com.mashangkaifan.eat.data.orders.KitchenApi
+import com.mashangkaifan.eat.data.orders.*
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -51,24 +35,110 @@ internal class FakeSessionStore : SessionStore {
 class FakeKitchenApi : KitchenApi {
     var submitCount = 0
     var submitError: RuntimeException? = null
-    private val categoryItems = mutableListOf<ApiCategory>()
+    var memberRole = "OWNER"
     var lastBatch: ApiBatchWrite? = null
+    private val categoryItems = mutableListOf<ApiCategory>()
+    private val recipeItems = mutableListOf<ApiRecipe>()
     private val firstItem = ApiOrderItem("item-1", "server-recipe", "A 的菜", "标准", 1)
     private val secondItem = ApiOrderItem("item-2", "server-recipe", "A 的菜", "大份", 2)
     private val firstBatch = ApiBatch("batch-1", 1, "op-00000001", "2026-12-12 10:00:00.000Z", listOf(firstItem))
     private val secondBatch = ApiBatch("batch-2", 2, "op-00000002", "2026-12-12 10:05:00.000Z", listOf(secondItem))
     private var order = ApiOrder("order-1", "kitchen-a", "user-a", 1000, "PENDING", "2026-12-12 10:00:00.000Z", listOf(firstBatch, secondBatch))
+    private var orderDeleted = false
 
-    override suspend fun createRecipe(token: String, kitchenId: String, request: ApiRecipeWrite): ApiRecipe =
-        ApiRecipe("server-recipe", request.title, request.description, request.category, request.status)
+    fun useSingleBatch() {
+        order = order.copy(batches = listOf(firstBatch))
+    }
 
-    override suspend fun recipes(token: String, kitchenId: String): ApiRecipeList = ApiRecipeList(emptyList())
+    override suspend fun createRecipe(token: String, kitchenId: String, request: ApiRecipeWrite): ApiRecipe {
+        val recipe = ApiRecipe(
+            id = if (recipeItems.isEmpty()) "server-recipe" else "server-recipe-${recipeItems.size + 1}",
+            title = request.title,
+            description = request.description,
+            category = request.category,
+            status = request.status,
+            visibility = request.visibility,
+            coverUrl = request.coverUrl,
+            rating = request.rating,
+            tags = request.tags,
+            ingredients = request.ingredients,
+            steps = request.steps,
+            specs = request.specs,
+            nutrition = request.nutrition,
+            minutes = request.minutes,
+            difficulty = request.difficulty,
+            servings = request.servings,
+            position = recipeItems.size + 1,
+            mustOrder = request.mustOrder,
+        )
+        recipeItems += recipe
+        return recipe
+    }
+
+    override suspend fun updateRecipe(token: String, recipeId: String, request: ApiRecipeWrite): ApiRecipe {
+        val index = recipeItems.indexOfFirst { it.id == recipeId }
+        check(index >= 0)
+        val current = recipeItems[index]
+        val updated = current.copy(
+            title = request.title,
+            description = request.description,
+            category = request.category,
+            status = request.status,
+            visibility = request.visibility,
+            coverUrl = request.coverUrl,
+            rating = request.rating,
+            tags = request.tags,
+            ingredients = request.ingredients,
+            steps = request.steps,
+            specs = request.specs,
+            nutrition = request.nutrition,
+            minutes = request.minutes,
+            difficulty = request.difficulty,
+            servings = request.servings,
+            mustOrder = request.mustOrder,
+        )
+        recipeItems[index] = updated
+        return updated
+    }
+
+    override suspend fun recipes(token: String, kitchenId: String): ApiRecipeList = ApiRecipeList(recipeItems.sortedBy { it.position })
+
+    override suspend fun moveRecipe(token: String, recipeId: String, request: ApiCategoryDirection): ApiRecipe {
+        val sorted = recipeItems.sortedBy { it.position }
+        val index = sorted.indexOfFirst { it.id == recipeId }
+        val target = if (request.direction == "UP") index - 1 else index + 1
+        check(index >= 0 && target in sorted.indices)
+        val current = sorted[index]
+        val neighbor = sorted[target]
+        recipeItems[recipeItems.indexOfFirst { it.id == current.id }] = current.copy(position = neighbor.position)
+        recipeItems[recipeItems.indexOfFirst { it.id == neighbor.id }] = neighbor.copy(position = current.position)
+        return recipeItems.single { it.id == recipeId }
+    }
+
+    override suspend fun bulkRecipes(token: String, kitchenId: String, request: ApiRecipeBulkWrite): ApiRecipeList {
+        if (request.status == "DELETE") {
+            recipeItems.removeAll { it.id in request.recipeIds }
+        } else {
+            request.recipeIds.forEach { id ->
+                val index = recipeItems.indexOfFirst { it.id == id }
+                if (index >= 0) recipeItems[index] = recipeItems[index].copy(status = request.status)
+            }
+        }
+        return recipes(token, kitchenId)
+    }
+
+    override suspend fun deleteRecipe(token: String, recipeId: String) {
+        recipeItems.removeAll { it.id == recipeId }
+    }
+
     override suspend fun categories(token: String, kitchenId: String): ApiCategoryList = ApiCategoryList(categoryItems.sortedBy { it.position })
+
     override suspend fun createCategory(token: String, kitchenId: String, request: ApiCategoryWrite): ApiCategory {
         val category = ApiCategory("category-${categoryItems.size + 1}", request.name, categoryItems.size + 1)
         categoryItems += category
         return category
     }
+
     override suspend fun moveCategory(token: String, categoryId: String, request: ApiCategoryDirection): ApiCategory {
         val index = categoryItems.indexOfFirst { it.id == categoryId }
         val target = if (request.direction == "UP") index - 1 else index + 1
@@ -79,18 +149,23 @@ class FakeKitchenApi : KitchenApi {
         categoryItems[target] = neighbor.copy(position = current.position)
         return categoryItems[index]
     }
+
     override suspend fun renameCategory(token: String, categoryId: String, request: ApiCategoryWrite): ApiCategory {
         val index = categoryItems.indexOfFirst { it.id == categoryId }
         check(index >= 0)
         categoryItems[index] = categoryItems[index].copy(name = request.name)
         return categoryItems[index]
     }
+
     override suspend fun deleteCategory(token: String, categoryId: String) {
         categoryItems.removeAll { it.id == categoryId }
     }
+
     override suspend fun members(token: String, kitchenId: String): ApiMemberList =
-        ApiMemberList(listOf(ApiMember("member-1", "user-a", "OWNER")))
-    override suspend fun orders(token: String, kitchenId: String): ApiOrderList = ApiOrderList(listOf(order))
+        ApiMemberList(listOf(ApiMember("member-1", "user-a", memberRole)))
+
+    override suspend fun orders(token: String, kitchenId: String): ApiOrderList =
+        ApiOrderList(if (orderDeleted) emptyList() else listOf(order))
 
     override suspend fun submitBatch(token: String, kitchenId: String, request: ApiBatchWrite): ApiOrder {
         submitCount += 1
@@ -104,13 +179,37 @@ class FakeKitchenApi : KitchenApi {
         return order
     }
 
+    override suspend fun bulkUpdateOrders(token: String, kitchenId: String, request: ApiOrderBulkWrite): ApiOrderList {
+        if (request.status == "DELETE") {
+            orderDeleted = true
+            return ApiOrderList(emptyList())
+        }
+        order = order.copy(status = request.status)
+        return ApiOrderList(listOf(order))
+    }
+
     override suspend fun cancelItem(token: String, itemId: String, request: ApiCancellationWrite): ApiOrder {
         order = order.copy(
             status = "CANCELLED",
             batches = order.batches.map { batch ->
-                batch.copy(items = batch.items.map { item -> if (item.id == itemId) item.copy(status = "CANCELLED") else item })
+                batch.copy(items = batch.items.map { item -> if (item.id == itemId) item.copy(status = if (request.cancelled) "CANCELLED" else "ACTIVE") else item })
             },
         )
+        return order
+    }
+
+    override suspend fun updateOrderItemQuantity(token: String, itemId: String, request: ApiQuantityWrite): ApiOrder {
+        order = order.copy(batches = order.batches.map { batch ->
+            batch.copy(items = batch.items.map { item -> if (item.id == itemId) item.copy(quantity = request.quantity) else item })
+        })
+        return order
+    }
+
+    override suspend fun deleteOrderItem(token: String, itemId: String): ApiOrder {
+        order = order.copy(batches = order.batches.map { batch ->
+            batch.copy(items = batch.items.filterNot { it.id == itemId })
+        })
+        if (order.batches.flatMap { it.items }.none { it.status == "ACTIVE" }) order = order.copy(status = "CANCELLED")
         return order
     }
 }

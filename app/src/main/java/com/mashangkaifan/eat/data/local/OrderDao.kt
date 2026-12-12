@@ -25,10 +25,10 @@ interface OrderDao {
     suspend fun clearCart(ownerId: String, kitchenId: String)
 
     @Transaction
-    @Query("SELECT * FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId ORDER BY createdAt DESC")
+    @Query("SELECT * FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND deletedAt IS NULL ORDER BY createdAt DESC")
     fun observeOrdersWithItems(ownerId: String, kitchenId: String): Flow<List<OrderWithItems>>
 
-    @Query("SELECT COUNT(*) FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    @Query("SELECT COUNT(*) FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND deletedAt IS NULL")
     suspend fun countOrders(ownerId: String, kitchenId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

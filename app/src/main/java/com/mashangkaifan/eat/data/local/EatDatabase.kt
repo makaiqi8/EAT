@@ -19,7 +19,7 @@ import androidx.room.RoomDatabase
         KitchenEntity::class,
         SyncOperationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class EatDatabase : RoomDatabase() {

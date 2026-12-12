@@ -312,3 +312,18 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_operations_ownerId_kitchenId_status_createdAt` ON `sync_operations` (`ownerId`, `kitchenId`, `status`, `createdAt`)")
     }
 }
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `coverUrl` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `visibility` TEXT NOT NULL DEFAULT 'PRIVATE'")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `servings` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `specsJson` TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `nutritionJson` TEXT NOT NULL DEFAULT '{}'")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `mustOrder` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `recipes` ADD COLUMN `sales` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `ingredients` ADD COLUMN `amount` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `orders` ADD COLUMN `deletedAt` TEXT")
+    }
+}

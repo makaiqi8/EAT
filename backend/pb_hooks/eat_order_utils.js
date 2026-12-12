@@ -50,8 +50,37 @@ function serializeOrder(app, order) {
   };
 }
 
+function synchronizeOrderStatus(app, orderId) {
+  const batches = app.findRecordsByFilter("order_batches", "orderId = {:orderId}", "", 0, 0, { orderId });
+  let activeCount = 0;
+  for (const batch of batches) {
+    activeCount += app.findRecordsByFilter("order_items", "batchId = {:batchId} && status = 'ACTIVE'", "", 0, 0, { batchId: batch.id }).length;
+  }
+  const order = app.findRecordById("orders", orderId);
+  if (activeCount === 0) order.set("status", "CANCELLED");
+  else if (order.getString("status") === "CANCELLED") order.set("status", "ACCEPTED");
+  app.save(order);
+  return order;
+}
+
+function assertRequiredRecipes(app, kitchenId, ownerId, role, inputItems) {
+  if (isManager(role)) return;
+  const required = app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && status = 'PUBLISHED' && mustOrder = true && deletedAt = ''", "", 0, 0, { kitchenId });
+  if (!required.length) return;
+  const included = new Set(inputItems.map((item) => item && item.recipeId).filter(Boolean));
+  const orders = app.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''", "", 0, 0, { kitchenId, ownerId });
+  for (const order of orders) {
+    const batches = app.findRecordsByFilter("order_batches", "orderId = {:orderId}", "", 0, 0, { orderId: order.id });
+    for (const batch of batches) {
+      const items = app.findRecordsByFilter("order_items", "batchId = {:batchId} && status = 'ACTIVE'", "", 0, 0, { batchId: batch.id });
+      for (const item of items) included.add(item.getString("recipeId"));
+    }
+  }
+  if (required.some((recipe) => !included.has(recipe.id))) throw new Error("required recipes");
+}
+
 function validClientOpId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(value);
 }
 
-module.exports = { notFound, badRequest, conflict, role, isManager, serializeOrder, validClientOpId };
+module.exports = { notFound, badRequest, conflict, role, isManager, serializeOrder, validClientOpId, synchronizeOrderStatus, assertRequiredRecipes };

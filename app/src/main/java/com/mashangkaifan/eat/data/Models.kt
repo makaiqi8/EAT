@@ -1,5 +1,28 @@
 package com.mashangkaifan.eat.data
 
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class RecipeIngredient(
+    val name: String,
+    val amount: String = "",
+)
+
+@Serializable
+data class RecipeSpec(
+    val name: String,
+    val serving: String = "",
+    val ingredients: List<RecipeIngredient> = emptyList(),
+)
+
+@Serializable
+data class RecipeNutrition(
+    val calories: Double = 0.0,
+    val protein: Double = 0.0,
+    val carbs: Double = 0.0,
+    val fat: Double = 0.0,
+)
+
 data class Recipe(
     val id: String,
     val title: String,
@@ -12,7 +35,20 @@ data class Recipe(
     val tags: List<String> = emptyList(),
     val ingredients: List<String> = emptyList(),
     val steps: List<String> = emptyList(),
-)
+    val ingredientDetails: List<RecipeIngredient> = emptyList(),
+    val coverUrl: String = "",
+    val status: String = "PUBLISHED",
+    val visibility: String = "PRIVATE",
+    val servings: Int = 1,
+    val specs: List<RecipeSpec> = emptyList(),
+    val nutrition: RecipeNutrition = RecipeNutrition(),
+    val mustOrder: Boolean = false,
+    val position: Int = 0,
+    val sales: Int = 0,
+) {
+    val allIngredients: List<RecipeIngredient>
+        get() = ingredientDetails.ifEmpty { ingredients.map { RecipeIngredient(it) } }
+}
 
 data class CartItem(
     val recipeId: String,
@@ -31,6 +67,7 @@ data class Order(
     val batchId: String = id,
     val batchNumber: Int = 1,
     val pickupCode: String = id,
+    val ownerId: String = "",
 ) {
     val itemCount: Int get() = items.sumOf { it.quantity }
 }
@@ -84,6 +121,7 @@ data class AppUiState(
     val canManageKitchen: Boolean = false,
     val categories: List<KitchenCategory> = emptyList(),
     val pendingSyncCount: Int = 0,
+    val failedSyncCount: Int = 0,
 ) {
     val cartCount: Int get() = cart.sumOf { it.quantity }
     val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->

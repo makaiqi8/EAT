@@ -31,9 +31,13 @@ interface AppActions {
     fun removeCartItem(recipeId: String)
     fun clearCart()
     suspend fun submitOrder(): Boolean
+    fun retryFailedSync()
     fun refreshKitchen()
     fun updateOrderStatus(orderId: String, status: String)
+    fun bulkUpdateOrders(orderIds: List<String>, status: String)
     fun toggleOrderItemCancelled(itemId: String)
+    fun updateOrderItemQuantity(itemId: String, quantity: Int)
+    fun deleteOrderItem(itemId: String)
     fun createCategory(name: String)
     fun renameCategory(categoryId: String, name: String)
     fun moveCategory(categoryId: String, direction: String)
@@ -42,6 +46,9 @@ interface AppActions {
     fun addMeal(date: String, slot: String, recipeId: String)
     fun removeMeal(date: String, slot: String)
     suspend fun addRecipe(name: String, description: String, category: String, minutes: Int, difficulty: String, ingredients: List<String> = listOf("食材待补充"), steps: List<String> = listOf("步骤待补充")): String?
+    suspend fun saveRecipe(recipeId: String?, recipe: Recipe): String?
+    fun moveRecipe(recipeId: String, direction: String)
+    fun bulkRecipes(recipeIds: List<String>, status: String)
     suspend fun addFridgeItem(name: String, amount: String): Boolean
     fun toggleFridgeConsumed(id: String)
     fun markMessageRead(id: String)
@@ -82,6 +89,9 @@ class AppViewModel @Inject constructor(
         repository.showMessage(error.message ?: "订单提交失败，请稍后重试")
         false
     }
+    override fun retryFailedSync() {
+        viewModelScope.launch { repository.retryFailedSync() }
+    }
     override fun refreshKitchen() {
         viewModelScope.launch {
             try {
@@ -100,12 +110,39 @@ class AppViewModel @Inject constructor(
             }
         }
     }
+    override fun bulkUpdateOrders(orderIds: List<String>, status: String) {
+        viewModelScope.launch {
+            try {
+                repository.bulkUpdateOrders(orderIds, status)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "订单批量操作失败")
+            }
+        }
+    }
     override fun toggleOrderItemCancelled(itemId: String) {
         viewModelScope.launch {
             try {
                 repository.toggleOrderItemCancelled(itemId)
             } catch (error: Exception) {
                 repository.showMessage(error.message ?: "订单明细更新失败")
+            }
+        }
+    }
+    override fun updateOrderItemQuantity(itemId: String, quantity: Int) {
+        viewModelScope.launch {
+            try {
+                repository.updateOrderItemQuantity(itemId, quantity)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "明细数量更新失败")
+            }
+        }
+    }
+    override fun deleteOrderItem(itemId: String) {
+        viewModelScope.launch {
+            try {
+                repository.deleteOrderItem(itemId)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "订单明细删除失败")
             }
         }
     }
@@ -159,6 +196,30 @@ class AppViewModel @Inject constructor(
     } catch (error: Exception) {
         repository.showMessage(error.message ?: "菜谱保存失败，请稍后重试")
         null
+    }
+    override suspend fun saveRecipe(recipeId: String?, recipe: Recipe): String? = try {
+        repository.saveRecipe(recipeId, recipe)
+    } catch (error: Exception) {
+        repository.showMessage(error.message ?: "菜谱保存失败，请稍后重试")
+        null
+    }
+    override fun moveRecipe(recipeId: String, direction: String) {
+        viewModelScope.launch {
+            try {
+                repository.moveRecipe(recipeId, direction)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "菜谱排序失败")
+            }
+        }
+    }
+    override fun bulkRecipes(recipeIds: List<String>, status: String) {
+        viewModelScope.launch {
+            try {
+                repository.bulkRecipes(recipeIds, status)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "菜谱批量操作失败")
+            }
+        }
     }
     override suspend fun addFridgeItem(name: String, amount: String): Boolean = repository.addFridgeItem(name, amount)
     override fun toggleFridgeConsumed(id: String) {

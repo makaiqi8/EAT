@@ -7,27 +7,44 @@ import com.mashangkaifan.eat.data.MealPlanEntry
 import com.mashangkaifan.eat.data.MessageItem
 import com.mashangkaifan.eat.data.Order
 import com.mashangkaifan.eat.data.Recipe
+import com.mashangkaifan.eat.data.RecipeNutrition
+import com.mashangkaifan.eat.data.RecipeSpec
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 private val mapperJson = Json { ignoreUnknownKeys = true }
 
+private fun ingredientText(name: String, amount: String): String = listOf(name, amount).filter { it.isNotBlank() }.joinToString(" ")
+
 fun RecipeWithDetails.toRecipe(): Recipe = recipe.toRecipe(ingredients, steps)
 
-fun RecipeEntity.toRecipe(ingredients: List<IngredientEntity>, steps: List<StepEntity>): Recipe = Recipe(
-    id = id,
-    title = title,
-    description = description,
-    category = category,
-    imageRes = imageRes,
-    minutes = minutes,
-    rating = rating,
-    difficulty = difficulty,
-    tags = mapperJson.decodeFromString(ListSerializer(String.serializer()), tagsJson),
-    ingredients = ingredients.sortedBy { it.position }.map { it.body },
-    steps = steps.sortedBy { it.position }.map { it.body },
-)
+fun RecipeEntity.toRecipe(ingredients: List<IngredientEntity>, steps: List<StepEntity>): Recipe {
+    val details = ingredients.sortedBy { it.position }.map { com.mashangkaifan.eat.data.RecipeIngredient(it.body, it.amount) }
+    return Recipe(
+        id = id,
+        title = title,
+        description = description,
+        category = category,
+        imageRes = imageRes,
+        minutes = minutes,
+        rating = rating,
+        difficulty = difficulty,
+        tags = mapperJson.decodeFromString(ListSerializer(String.serializer()), tagsJson),
+        ingredients = details.map { ingredientText(it.name, it.amount) },
+        steps = steps.sortedBy { it.position }.map { it.body },
+        ingredientDetails = details,
+        coverUrl = coverUrl,
+        status = if (status == "正常") "PUBLISHED" else status,
+        visibility = visibility,
+        servings = servings,
+        specs = mapperJson.decodeFromString(ListSerializer(RecipeSpec.serializer()), specsJson),
+        nutrition = mapperJson.decodeFromString(RecipeNutrition.serializer(), nutritionJson),
+        mustOrder = mustOrder,
+        position = position,
+        sales = sales,
+    )
+}
 
 fun Recipe.toEntity(ownerId: String, kitchenId: String): RecipeEntity = RecipeEntity(
     id = id,
@@ -41,10 +58,19 @@ fun Recipe.toEntity(ownerId: String, kitchenId: String): RecipeEntity = RecipeEn
     rating = rating,
     difficulty = difficulty,
     tagsJson = mapperJson.encodeToString(ListSerializer(String.serializer()), tags),
+    status = status,
+    coverUrl = coverUrl,
+    visibility = visibility,
+    servings = servings,
+    specsJson = mapperJson.encodeToString(ListSerializer(RecipeSpec.serializer()), specs),
+    nutritionJson = mapperJson.encodeToString(RecipeNutrition.serializer(), nutrition),
+    mustOrder = mustOrder,
+    position = position,
+    sales = sales,
 )
 
-fun Recipe.toIngredientEntities(): List<IngredientEntity> = ingredients.mapIndexed { index, body ->
-    IngredientEntity(recipeId = id, body = body, position = index)
+fun Recipe.toIngredientEntities(): List<IngredientEntity> = allIngredients.mapIndexed { index, ingredient ->
+    IngredientEntity(recipeId = id, body = ingredient.name, amount = ingredient.amount, position = index)
 }
 
 fun Recipe.toStepEntities(): List<StepEntity> = steps.mapIndexed { index, body ->
@@ -70,6 +96,7 @@ fun OrderWithItems.toOrder(): Order = Order(
     items = items.map { it.toCartItem() },
     createdAt = order.createdAt,
     status = order.status,
+    ownerId = order.ownerId,
 )
 
 fun Order.toEntity(ownerId: String, kitchenId: String, clientOpId: String): OrderEntity = OrderEntity(

@@ -12,6 +12,8 @@ sealed interface AppDestination : NavKey {
     @Serializable data object Profile : AppDestination
     @Serializable data class RecipeDetail(val recipeId: String) : AppDestination
     @Serializable data object AddRecipe : AppDestination
+    @Serializable data class EditRecipe(val recipeId: String) : AppDestination
+    @Serializable data object RecipeManagement : AppDestination
     @Serializable data object Cart : AppDestination
     @Serializable data object Categories : AppDestination
     @Serializable data object MealPlan : AppDestination

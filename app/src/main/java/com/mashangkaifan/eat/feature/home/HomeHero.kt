@@ -6,7 +6,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,7 +19,7 @@ import com.mashangkaifan.eat.ui.components.*
 import com.mashangkaifan.eat.ui.theme.*
 
 @Composable
-fun HomeHeader(onAddRecipe: () -> Unit, onCategories: () -> Unit) {
+fun HomeHeader(onAddRecipe: () -> Unit, onCategories: () -> Unit, onManageRecipes: () -> Unit, canManage: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         JellyImage(R.drawable.jelly_chef, "饭团厨师", Modifier.size(54.dp))
         Spacer(Modifier.width(8.dp))
@@ -26,8 +27,11 @@ fun HomeHeader(onAddRecipe: () -> Unit, onCategories: () -> Unit) {
             Text("马上开饭", style = MaterialTheme.typography.titleLarge)
             Text("我们的小厨房 · 4 位成员", style = MaterialTheme.typography.bodySmall, color = MutedInk)
         }
-        IconButton(onClick = onCategories) { Icon(Icons.Rounded.List, "分类管理") }
-        IconButton(onClick = onAddRecipe) { Icon(Icons.Rounded.Add, "添加菜谱") }
+        IconButton(onClick = onCategories) { Icon(Icons.AutoMirrored.Rounded.List, "分类管理") }
+        if (canManage) {
+            IconButton(onClick = onManageRecipes) { Icon(Icons.Rounded.Tune, "菜谱管理") }
+            IconButton(onClick = onAddRecipe) { Icon(Icons.Rounded.Add, "添加菜谱") }
+        }
     }
 }
 

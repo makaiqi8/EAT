@@ -96,6 +96,20 @@ class MigrationTest {
         }
     }
 
+
+    @Test
+    fun migration5To6AddsFullRecipeAndOrderFields() {
+        val databaseName = "migration-5-6.db"
+        helper.createDatabase(databaseName, 5).close()
+        helper.runMigrationsAndValidate(databaseName, 6, true, MIGRATION_5_6).use { database ->
+            val recipeColumns = columnNames(database, "recipes")
+            assertTrue(recipeColumns.containsAll(listOf("coverUrl", "visibility", "specsJson", "nutritionJson", "servings", "position", "mustOrder", "sales")))
+            assertTrue(columnNames(database, "ingredients").contains("amount"))
+            assertTrue(columnNames(database, "orders").contains("deletedAt"))
+            assertFalse(recipeColumns.contains("price"))
+        }
+    }
+
     private fun columnNames(database: androidx.sqlite.db.SupportSQLiteDatabase, table: String): Set<String> =
         database.query("PRAGMA table_info($table)").use { cursor ->
             buildSet {

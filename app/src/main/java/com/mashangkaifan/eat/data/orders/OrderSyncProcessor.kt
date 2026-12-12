@@ -3,7 +3,9 @@ package com.mashangkaifan.eat.data.orders
 import androidx.room.withTransaction
 import com.mashangkaifan.eat.data.AccountScope
 import com.mashangkaifan.eat.data.auth.SessionStore
+import com.mashangkaifan.eat.data.local.CartItemEntity
 import com.mashangkaifan.eat.data.local.EatDatabase
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 
 class OrderSyncProcessor(
@@ -24,7 +26,21 @@ class OrderSyncProcessor(
                 database.withTransaction {
                     orderStore.replaceOrder(scope, response)
                     database.syncOperationDao().updateStatus(operation.clientOpId, "SUCCEEDED", operation.attempts, System.currentTimeMillis())
-                    database.orderDao().clearCart(scope.ownerId, scope.kitchenId)
+                    request.items.forEach { submitted ->
+                        val current = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, submitted.recipeId)
+                        when {
+                            current == null -> Unit
+                            current.quantity <= submitted.quantity -> database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, submitted.recipeId)
+                            else -> database.orderDao().upsertCartItem(current.copy(quantity = current.quantity - submitted.quantity))
+                        }
+                    }
+                    val required = database.recipeDao().observeRecipesWithDetails(scope.ownerId, scope.kitchenId).first()
+                        .filter { it.recipe.mustOrder && it.recipe.status == "PUBLISHED" }
+                    required.forEach { details ->
+                        if (database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, details.recipe.id) == null) {
+                            database.orderDao().upsertCartItem(CartItemEntity(scope.ownerId, scope.kitchenId, details.recipe.id, 1))
+                        }
+                    }
                 }
             } catch (_: Exception) {
                 val attempts = operation.attempts + 1

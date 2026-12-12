@@ -14,6 +14,7 @@ data class IngredientEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val recipeId: String,
     val body: String,
+    val amount: String = "",
     val position: Int,
 )
 
@@ -57,6 +58,7 @@ data class OrderEntity(
     val status: String,
     val createdAt: String,
     val version: Long = 1,
+    val deletedAt: String? = null,
 )
 
 @Entity(
