@@ -200,3 +200,33 @@
 - 官方确认重置限流：前 5 次伪造令牌 400，第 6 次 429。
 - `bash scripts/backend-test.sh` 全部 13 项测试通过，原有认证、默认厨房、角色、恢复码和修改密码无回归。未连接安卓设备，未创建云服务或开放公网监听。
 - 联系人搜索与后续业务接口需在各自切片单独限流；生产阈值与代理行为仍需部署前复核。
+
+## GitHub 开源与 CI/CD（2026-12-12）
+
+### 仓库与分支
+
+- 公开仓库：`https://github.com/makaiqi8/EAT`；`main` 为 SL-002 基线 `9f6433239b6432541c4f38dd27c1a0c35d017bca`，未合并 CI/CD 或 SL-003 新工作。
+- `ci/android-devops` 包含可移植构建、公开源码检查、Android／后端 CI、CodeQL、Dependabot、CODEOWNERS 和人工签名 Draft Release；草稿 PR `#1` 仅用于审查。
+- Secret Protection 已启用，Push protection 为 `On`。Dependency graph、Dependabot alerts 和 security updates 现场仍为 `Off`，需要用户手动启用。
+
+### 本地验证
+
+- `python3 scripts/verify_public_source.py`：通过；检查常见密钥、禁止公开文件、Actions 完整 SHA 和开发机绝对路径。
+- `bash scripts/backend-test.sh`：最终 13/13 通过。WSL 代理未绕过 `127.0.0.1` 导致间歇 502，测试已改为回环显式直连，连续三轮 13/13。
+- `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease`：BUILD SUCCESSFUL；Android 30/30，0 失败、0 错误、0 跳过。
+- Debug 与 Release Lint 均为 0 错误、16 条依赖版本提示。Compose Robolectric 保持 Debug 变体，Release 由 R8、AAB 和 Lint 验证，不复制依赖 Debug 测试清单的 UI 测试。
+- `AccountIsolationTest` 的 StateFlow 等待条件已改为等待实际业务数据，强制 `--rerun-tasks` 连续三轮通过。
+- 使用项目内临时合成证书执行 `:app:assembleRelease :app:bundleRelease`：`apksigner verify --print-certs` 与 `jarsigner -verify` 均通过。该证书仅验证签名路径，已删除，不是生产上传密钥。
+
+### GitHub Actions
+
+- 提交 `12529b4` 的 push CI `48943556208`：成功；后端、Android、Artifacts 均成功。
+- 提交 `12529b4` 的 push CodeQL `48943556139`：成功；Java/Kotlin 与 JavaScript/TypeScript 均成功。
+- PR `#1` 的 CodeQL `48943559754`：成功。
+- PR `#1` 的 CI `48943559759`：Android 与后端成功，Dependency review 因 Dependency graph 未启用而失败。启用后需重跑，不把当前 PR 称为全绿。
+
+### 保留缺口
+
+- 未配置生产上传密钥，未执行真实 GitHub 签名 Draft Release 或 Google Play 上传。
+- 未连接安卓设备；真实进程重启、硬件 Keystore、视觉检查和真机交互仍未执行。
+- SL-003 尚未开始；后续按一个主实施块推进，减少继续细分为多个子切片。

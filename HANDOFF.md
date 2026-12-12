@@ -3,29 +3,29 @@
 （截至 2026-12-12）
 
 ## 一、当前进展
-- SL-002 切片 A～D 及限流加固已完成本地验证：后端 13/13、Android 30/30 测试通过，APK 与 Lint 构建成功，Lint 0 错误、16 条依赖版本提示；真机验收仍待设备连接与明确授权。
-- 新增 PocketBase 原生限流：注册 5 次／10 分钟、登录 10 次／10 分钟、恢复码兑换与官方确认重置各 5 次／15 分钟，按路径与 IP 分桶；已验证 429 及注册／登录／找回独立桶。
-- 服务端受控厨房／成员／菜谱命令已验证创建者、管理员、成员和局外人权限；Android 全部业务 DAO 使用 `ownerId + kitchenId`，Room schema 3 已删除价格列并通过 2→3 迁移测试，五 Tab 只展示当前账号数据。
-- 当前 Debug APK 为 `deliverables/EAT-debug.apk`，SHA-256 `1b2c36b784aaa40bfbcd73f77824a6304ebb4a18a9a51c42a05f4d0fc0345c1a`，Debug 签名验证通过。
-- 当前源码包为 `deliverables/EAT-source.zip`，条目数以实际交付清单为准，ZIP CRC 与排除项检查通过，已注册为 Android 源码交付物；最终哈希以 `deliverables/SHA256SUMS.txt` 为准。
+- EAT 已开源至 `https://github.com/makaiqi8/EAT`，`main` 保持 SL-002 基线提交 `9f6433239b6432541c4f38dd27c1a0c35d017bca`；CI/CD 与测试修复仅在 `ci/android-devops`，草稿 PR `#1` 未合并。
+- 最新代码提交 `12529b4` 的 push CI 与 CodeQL 均成功：CI run `48943556208`、CodeQL run `48943556139`；PR 的 Android 与 CodeQL 也成功，只有 Dependency review 因 Dependency graph 为 Off 而失败。
+- 本地最终验证：后端 13/13、Android 30/30 通过；Debug APK、Release AAB、Debug／Release Lint 成功，均 0 错误、16 条依赖版本提示。后端回环代理导致的 502 已修复并连续三轮通过，StateFlow 测试竞态已修复并强制三轮通过。
+- 已加入 CI、CodeQL、Dependabot、CODEOWNERS、公开源码检查和人工签名 Draft Release；临时合成证书的 APK／AAB 签名验证通过，证书已删除，未配置生产上传密钥。
+- Secret Protection 已启用，Push protection 为 `On`。Dependency graph、Dependabot alerts 和 security updates 的现场状态仍为 `Off`，未伪报启用成功。
 
 ## 二、下一步
-- 第一件事：进入 SL-003 厨房、菜谱、分类与核心订单批次，先写最小实施计划和权限／事务测试，不把当前本地订单演示称为共享订单或生产同步；联系人搜索与后续业务接口需分别补限流。
-- 后续打包继续使用 `bash scripts/package-deliverables.sh`，并在交付前复核 `deliverables/SHA256SUMS.txt`、ZIP 排除项和 `python3 scripts/handoff.py --check --root /home/makaiqi/projects/EAT`。
-- 若推进到必须真机的验收环节，按用户要求先暂停并明确告知；设备仍保持断开，不自动重连。届时验证硬件 Keystore、真实进程重启、双账号与 SL-001 重启缺口。
+- 第一件事：用户在 `https://github.com/makaiqi8/EAT/settings/security_analysis` 手动启用 Dependency graph（建议同时启用 Dependabot alerts 与 security updates），然后重跑 PR `#1` 的 Dependency review；确认 push／PR 的 CI 与 CodeQL 全绿后，再开始 SL-003。
+- SL-003 按用户要求采用一个主实施块，减少继续细分为多个子切片，只保留必要计划、权限／事务测试和整体验证节点；从 `ci/android-devops` 另开 `feat/sl-003`，不合并 `main`。
+- 签名发布须在受保护 `release` Environment 配置上传密钥后才可手动运行；不自动上传 Google Play，不使用临时证书冒充生产证书。
 
 ## 三、验证缺口
-- 最大缺口：未连接安卓设备，未做真实进程重启、硬件 Keystore、屏幕截图视觉检查或真机交互；30 项 JVM 测试与 13 项后端测试不能替代设备验收。
-- 无短信意味着手机号所有权未核验；恢复码中途进程死亡后的补领流程仍未覆盖。限流为本地开发阈值，生产代理行为和客户端分布仍需部署前复核。
-- 多厨房创建／加入的完整 Android 流程、共享订单批次、聚会、联系人、离线同步与 SL-003 后续业务未实施；本地后端不等于云部署或生产认证。
-- 项目不是 Git 仓库，交接时效的 Git 检查只能未核验；不得伪造提交、提交时间或差异。
+- 当前唯一 CI 阻塞：Dependency graph 为 Off，PR `#1` 的 Dependency review 失败；浏览器自动化与设备授权未能替代人工开启，桌面处于锁屏，需用户手动操作。
+- 未执行真实 GitHub 签名 Draft Release、生产上传证书验证或 Play 上传；`release` Secrets 未配置。
+- 未连接安卓设备，未做真实进程重启、硬件 Keystore、屏幕视觉检查或真机交互；本地 JVM 与 GitHub Checks 不能替代设备验收。
+- SL-003 厨房、菜谱、分类与核心订单批次尚未开始；多厨房创建／加入、共享订单批次、聚会、联系人、离线同步和云部署仍未完成。
 
 ## 四、下次会话开始需补读
-- `docs/plans/SL-002A-auth-rate-limit.md`
-- `backend/pb_hooks/eat_rate_limits.pb.js`
+- `docs/CI_CD.md`
+- `docs/plans/SL-002B-ci-cd.md`
+- `docs/VALIDATION.md`
+- `.github/workflows/ci.yml`
+- `.github/workflows/codeql.yml`
+- `.github/workflows/release.yml`
+- `app/src/test/java/com/mashangkaifan/eat/data/AccountIsolationTest.kt`
 - `backend/tests/test_slice_a.py`
-- `scripts/package-deliverables.sh`
-- `scripts/package_deliverables.py`
-- `deliverables/SHA256SUMS.txt`
-- `app/src/main/java/com/mashangkaifan/eat/data/AppRepository.kt`
-- `app/src/main/java/com/mashangkaifan/eat/data/local/Migrations.kt`
