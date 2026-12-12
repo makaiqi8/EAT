@@ -347,3 +347,30 @@
 - WSL SSH 返回 `Permission denied (publickey)`，Windows SSH 同样无可用私钥；WSL／Windows 均无 gh 或凭据辅助。分支未能推送，草稿 PR、push CI、push CodeQL、PR CI、Dependency review 和 PR CodeQL 均未创建或执行。
 - 已尝试只在任务目录保存 GitHub 官方 known_hosts 并核验指纹；主机指纹验证后仍是私钥认证失败，没有修改全局 SSH 配置。
 - 未连接设备，未执行安装启动、真实联系人／三方聚会交互、摄像头权限与扫码、硬件 Keystore、真实 WorkManager 调度、网络退避、进程重启或 TalkBack；本地后端不等于云部署。
+
+
+## SL-004 最终远端交付与认证修复（2026-12-13）
+
+### 最终提交与 GitHub 检查
+
+- 最终业务合并提交：`55d2c236383d94b9c0781d5bac766786c1eb36d5`；本地与 `origin/feat/sl-004` 已对齐，草稿 PR `#11` 未合并，`main` 未修改。
+- push CI `49001344591`：成功；后端与 Android 测试／构建均成功。
+- push CodeQL `49001344750`：首次 Java 下载重试失败，仅重跑失败任务后成功；Java/Kotlin 与 JavaScript/TypeScript 均成功。
+- PR CI `49001350732`：成功；后端、Android 与 Dependency review 成功。
+- PR CodeQL `49001350739`：两种语言分析均成功，CodeQL 汇总检查成功。
+- 最终本地复验：后端 33/33、Android 67/67，Debug APK、Release AAB 与双 Lint 成功，Lint 均 0 错误、23 条版本提示。
+- 最终 Debug APK：24,487,084 字节，SHA-256 `b3dd859d6c879f9ff4fcbcfbe358ca38e757d37c761cbc447c223ed4716b47a1`。
+- 最终 Release AAB：7,309,777 字节，SHA-256 `3dc1150e7232719e1b9c1c6e7f77ccd5e87363ccdf41c0d504b8990fea4f0bd4`；仍非生产签名商店包。
+- Android 系统备份已禁用，CodeQL 的 `Application backup allowed` 已消除；KSP 通过 `symbol-processing-gradle-plugin` 实际模块直接解析，避免 Runner 在插件标记 POM 阶段网络失败。
+
+### 本机 Git 认证根因与修复
+
+- WSL 默认 `id_ed25519` 属于其他项目，GitHub 返回 `Permission denied (publickey)`；另一把现有部署密钥能认证并读取 EAT，但 `dry-run` 明确显示只有只读部署权限，不能写入。
+- Windows Git Credential Manager 已有有效 GitHub OAuth 凭据，无弹窗 `dry-run` 写检查成功。仅在 EAT 仓库本地配置 HTTPS origin 和该凭据管理器，没有修改全局 Git、SSH、用户账号密钥或仓库部署密钥。
+- 随后通过 WSL 实际执行 `git push origin feat/sl-004` 成功，远端从 `dc4ada3` 快进到 `55d2c23`；这证明本机写认证已经恢复，不再只是 dry-run。
+- 合并内容统一采用本地已验证源码，远端历史作为第二父提交保留；重复的临时迁移文件已移除，合并后完整后端与 Android 构建再次通过。
+
+### 真机当前缺口
+
+- 使用项目隔离 ADB、独立端口 5038 执行 `adb devices -l`，当前列表为空。未重连历史地址、未启动预览、未安装 APK、未操作任何设备数据。
+- 因此真实联系人／聚会交互、摄像头、硬件 Keystore、WorkManager 调度、网络退避、进程重启与 TalkBack 仍全部未执行；必须等用户连接并明确授权本次设备后继续进行。

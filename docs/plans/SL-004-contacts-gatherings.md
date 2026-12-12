@@ -6,7 +6,7 @@
 
 **Architecture:** PocketBase 是联系人、聚会、共享菜谱与订单的权威来源，直接集合写 API 保持锁定，写操作经受控 JSVM 命令复核身份、角色、来源、状态和事务。Android 以 Room schema 7 缓存联系人、聚会和订单，区分本机缓存账号、实际下单人、厨房来源与聚会来源；复用 Flow／Repository／WorkManager，不建立第二份可写内存业务真相。
 
-**Execution status:** Task 1～8 及 Task 9 本地验证已完成；远端推送因本机无可用 GitHub 认证而阻断，草稿 PR／远端 CI 未创建；设备验收未执行。业务验证绑定代码提交 `d22982d3a3c0b465344e38fdaa963a53848bd2be`。
+**Execution status:** Task 1～9 的实现、本地验证、远端推送、草稿 PR、CI 与 CodeQL 已完成；唯一剩余项为连接授权设备后的真机验收。最终业务验证绑定合并提交 `55d2c236383d94b9c0781d5bac766786c1eb36d5`，草稿 PR `#11` 未合并。
 
 **Tech Stack:** PocketBase 0.40.6／JSVM／Python unittest；Kotlin 2.2.20、Compose、Hilt 2.56.2、Room 2.8.3、Retrofit 3.0.0、OkHttp 4.12.0、WorkManager 2.12.0；CameraX 1.4.2 与 ZXing 3.5.4 仅用于邀请二维码。
 
@@ -854,7 +854,7 @@ cd backend/tests && python3 -m unittest test_slice_d_contacts_gatherings -v
 
 Expected: 所有指定测试重新执行并通过；至少覆盖双账号联系人、三方聚会、A／B 独立菜篮与主单、全员订单可见、参与者越权、结束后只读、6→7 数据保留和厨房旧流程。
 
-- [ ] **Step 4: 推送功能分支并创建草稿 PR，不合并**
+- [x] **Step 4: 推送功能分支并创建草稿 PR，不合并**
 
 先核对 `git status --short --branch` 和公开源码边界，再执行：
 
