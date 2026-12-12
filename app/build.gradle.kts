@@ -25,9 +25,29 @@ android {
         buildConfigField("String", "EAT_BACKEND_URL", "\"${backendUrl.get()}\"")
     }
 
+    val signingValues = listOf(
+        "EAT_UPLOAD_KEYSTORE_PATH",
+        "EAT_UPLOAD_STORE_PASSWORD",
+        "EAT_UPLOAD_KEY_ALIAS",
+        "EAT_UPLOAD_KEY_PASSWORD",
+    ).associateWith(providers::environmentVariable)
+    val signingReady = signingValues.values.all { it.isPresent }
+
+    signingConfigs {
+        if (signingReady) {
+            create("upload") {
+                storeFile = file(signingValues.getValue("EAT_UPLOAD_KEYSTORE_PATH").get())
+                storePassword = signingValues.getValue("EAT_UPLOAD_STORE_PASSWORD").get()
+                keyAlias = signingValues.getValue("EAT_UPLOAD_KEY_ALIAS").get()
+                keyPassword = signingValues.getValue("EAT_UPLOAD_KEY_PASSWORD").get()
+            }
+        }
+    }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            if (signingReady) signingConfig = signingConfigs.getByName("upload")
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -40,9 +60,9 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests { isIncludeAndroidResources = true } }
     sourceSets {
-        getByName("main") { assets.srcDir("/home/makaiqi/projects/EAT/app/schemas") }
-        getByName("androidTest") { assets.srcDir("/home/makaiqi/projects/EAT/app/schemas") }
-        getByName("test") { assets.srcDir("/home/makaiqi/projects/EAT/app/schemas") }
+        getByName("main") { assets.srcDir("$rootDir/app/schemas") }
+        getByName("androidTest") { assets.srcDir("$rootDir/app/schemas") }
+        getByName("test") { assets.srcDir("$rootDir/app/schemas") }
     }
 }
 

@@ -98,11 +98,15 @@ class AccountIsolationTest {
         assertTrue(snapshot.recipes.isEmpty())
         val recipeB = repository.addRecipe("B 的菜", "", "热菜", 20, "简单")!!
         repository.addToCart(recipeB)
-        snapshot = awaitScope(backgroundScope, "user-b", "kitchen-b")
+        snapshot = awaitScope(backgroundScope, "user-b", "kitchen-b") { state ->
+            state.recipes.any { it.title == "B 的菜" }
+        }
         assertEquals(listOf("B 的菜"), snapshot.recipes.map { it.title })
 
         switchAccount("user-a", "kitchen-a1")
-        snapshot = awaitScope(backgroundScope, "user-a", "kitchen-a1")
+        snapshot = awaitScope(backgroundScope, "user-a", "kitchen-a1") { state ->
+            state.recipes.any { it.title == "A 的菜" } && state.orders.isNotEmpty() && state.fridge.isNotEmpty()
+        }
         assertEquals(listOf("A 的菜"), snapshot.recipes.map { it.title })
         assertEquals(recipeA, snapshot.orders.single().items.single().recipeId)
         assertEquals("A 的豆腐", snapshot.fridge.single().name)
@@ -133,10 +137,14 @@ class AccountIsolationTest {
         preferences.setCurrentKitchenId(kitchenId)
     }
 
-    private suspend fun awaitScope(scope: CoroutineScope, ownerId: String, kitchenId: String): AppUiState =
-        repository.state(scope).first {
-            !it.isLoading && it.ownerId == ownerId && it.kitchenId == kitchenId
-        }
+    private suspend fun awaitScope(
+        scope: CoroutineScope,
+        ownerId: String,
+        kitchenId: String,
+        predicate: (AppUiState) -> Boolean = { true },
+    ): AppUiState = repository.state(scope).first {
+        !it.isLoading && it.ownerId == ownerId && it.kitchenId == kitchenId && predicate(it)
+    }
 
     private fun columnNames(table: String): Set<String> =
         database.openHelper.readableDatabase.query("PRAGMA table_info($table)").use { cursor ->
