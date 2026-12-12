@@ -1,0 +1,5 @@
+/.github/workflows/ @makaiqi8
+/.github/dependabot.yml @makaiqi8
+/app/build.gradle.kts @makaiqi8
+/backend/pb_hooks/ @makaiqi8
+/backend/pb_migrations/ @makaiqi8
