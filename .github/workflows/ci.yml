@@ -44,7 +44,7 @@ jobs:
       - name: Configure Android SDK
         uses: ./.github/actions/setup-android-sdk
       - name: Build and test
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
+        run: bash scripts/gradle-with-download-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
       - name: Upload test and lint reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

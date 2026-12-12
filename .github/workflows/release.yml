@@ -39,7 +39,7 @@ jobs:
       - name: Run backend integration tests
         run: bash scripts/backend-test.sh
       - name: Run Android verification
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
+        run: bash scripts/gradle-with-download-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease
 
   draft-release:
     name: Sign and create draft release
