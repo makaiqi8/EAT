@@ -44,6 +44,6 @@ class MigrationTest{
             db.query("SELECT gatheringId,submitterId FROM orders WHERE id='b1'").use{c->assertTrue(c.moveToFirst());assertEquals("",c.getString(0));assertEquals("u1",c.getString(1))}
             db.query("SELECT gatheringId FROM sync_operations WHERE clientOpId='op-0000001'").use{c->assertTrue(c.moveToFirst());assertEquals("",c.getString(0))}
             assertTrue(columnNames(db,"contacts").contains("cacheOwnerId"));assertTrue(columnNames(db,"gathering_recipes").contains("payloadJson"))}}
-    private fun columnNames(database:androidx.sqlite.db.SupportSQLiteDatabase,table:String):Set<String>=database.query("PRAGMA table_info($table)").use{c->
+    private fun columnNames(database:androidx.sqlite.db.SupportSQLiteDatabase,table:String):Set<String> =database.query("PRAGMA table_info($table)").use{c->
         buildSet{while(c.moveToNext())add(c.getString(c.getColumnIndexOrThrow("name")))}}
 }
