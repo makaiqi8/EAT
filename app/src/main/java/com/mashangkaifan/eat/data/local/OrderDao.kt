@@ -1,0 +1,39 @@
+package com.mashangkaifan.eat.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface OrderDao {
+    @Query("SELECT * FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    fun observeCart(ownerId: String, kitchenId: String): Flow<List<CartItemEntity>>
+
+    @Query("SELECT * FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND recipeId = :recipeId")
+    suspend fun getCartItem(ownerId: String, kitchenId: String, recipeId: String): CartItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCartItem(item: CartItemEntity)
+
+    @Query("DELETE FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND recipeId = :recipeId")
+    suspend fun deleteCartItem(ownerId: String, kitchenId: String, recipeId: String)
+
+    @Query("DELETE FROM cart_items WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    suspend fun clearCart(ownerId: String, kitchenId: String)
+
+    @Transaction
+    @Query("SELECT * FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId ORDER BY createdAt DESC")
+    fun observeOrdersWithItems(ownerId: String, kitchenId: String): Flow<List<OrderWithItems>>
+
+    @Query("SELECT COUNT(*) FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    suspend fun countOrders(ownerId: String, kitchenId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrder(order: OrderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrderItems(items: List<OrderItemEntity>)
+}

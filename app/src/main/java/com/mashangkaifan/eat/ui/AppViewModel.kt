@@ -1,0 +1,94 @@
+package com.mashangkaifan.eat.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mashangkaifan.eat.data.AppRepository
+import com.mashangkaifan.eat.data.addToCart
+import com.mashangkaifan.eat.data.updateCart
+import com.mashangkaifan.eat.data.removeCartItem
+import com.mashangkaifan.eat.data.clearCart
+import com.mashangkaifan.eat.data.addMeal
+import com.mashangkaifan.eat.data.removeMeal
+import com.mashangkaifan.eat.data.addRecipe
+import com.mashangkaifan.eat.data.addFridgeItem
+import com.mashangkaifan.eat.data.toggleFridgeConsumed
+import com.mashangkaifan.eat.data.markMessageRead
+import com.mashangkaifan.eat.data.markAllMessagesRead
+import com.mashangkaifan.eat.data.setThemeColor
+import com.mashangkaifan.eat.data.Recipe
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.launch
+
+interface AppActions {
+    fun setSearch(query: String)
+    fun setCategory(category: String)
+    fun selectDate(date: String)
+    fun setThemeColor(color: Long)
+    fun consumeSnackbar()
+    fun addToCart(recipeId: String)
+    fun updateCart(recipeId: String, delta: Int)
+    fun removeCartItem(recipeId: String)
+    fun clearCart()
+    suspend fun submitOrder(): Boolean
+    fun repeatOrder(orderId: String)
+    fun addMeal(date: String, slot: String, recipeId: String)
+    fun removeMeal(date: String, slot: String)
+    suspend fun addRecipe(name: String, description: String, category: String, minutes: Int, difficulty: String, ingredients: List<String> = listOf("食材待补充"), steps: List<String> = listOf("步骤待补充")): String?
+    suspend fun addFridgeItem(name: String, amount: String): Boolean
+    fun toggleFridgeConsumed(id: String)
+    fun markMessageRead(id: String)
+    fun markAllMessagesRead()
+    fun randomRecipe(): Recipe?
+}
+
+@HiltViewModel
+class AppViewModel @Inject constructor(
+    private val repository: AppRepository,
+) : ViewModel(), AppActions {
+    val state = repository.state(viewModelScope)
+
+    override fun setSearch(query: String) = repository.setSearch(query)
+    override fun setCategory(category: String) = repository.setCategory(category)
+    override fun selectDate(date: String) = repository.selectDate(date)
+    override fun consumeSnackbar() = repository.consumeSnackbar()
+    override fun randomRecipe(): Recipe? = repository.randomRecipe()
+
+    override fun setThemeColor(color: Long) {
+        viewModelScope.launch { repository.setThemeColor(color) }
+    }
+    override fun addToCart(recipeId: String) {
+        viewModelScope.launch { repository.addToCart(recipeId) }
+    }
+    override fun updateCart(recipeId: String, delta: Int) {
+        viewModelScope.launch { repository.updateCart(recipeId, delta) }
+    }
+    override fun removeCartItem(recipeId: String) {
+        viewModelScope.launch { repository.removeCartItem(recipeId) }
+    }
+    override fun clearCart() {
+        viewModelScope.launch { repository.clearCart() }
+    }
+    override suspend fun submitOrder(): Boolean = repository.submitOrder()
+    override fun repeatOrder(orderId: String) {
+        viewModelScope.launch { repository.repeatOrder(orderId) }
+    }
+    override fun addMeal(date: String, slot: String, recipeId: String) {
+        viewModelScope.launch { repository.addMeal(date, slot, recipeId) }
+    }
+    override fun removeMeal(date: String, slot: String) {
+        viewModelScope.launch { repository.removeMeal(date, slot) }
+    }
+    override suspend fun addRecipe(name: String, description: String, category: String, minutes: Int, difficulty: String, ingredients: List<String>, steps: List<String>) =
+        repository.addRecipe(name, description, category, minutes, difficulty, ingredients, steps)
+    override suspend fun addFridgeItem(name: String, amount: String): Boolean = repository.addFridgeItem(name, amount)
+    override fun toggleFridgeConsumed(id: String) {
+        viewModelScope.launch { repository.toggleFridgeConsumed(id) }
+    }
+    override fun markMessageRead(id: String) {
+        viewModelScope.launch { repository.markMessageRead(id) }
+    }
+    override fun markAllMessagesRead() {
+        viewModelScope.launch { repository.markAllMessagesRead() }
+    }
+}

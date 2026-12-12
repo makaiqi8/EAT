@@ -1,0 +1,79 @@
+package com.mashangkaifan.eat.data
+
+data class Recipe(
+    val id: String,
+    val title: String,
+    val description: String,
+    val category: String,
+    val imageRes: Int,
+    val minutes: Int,
+    val rating: Double,
+    val difficulty: String,
+    val tags: List<String> = emptyList(),
+    val ingredients: List<String> = emptyList(),
+    val steps: List<String> = emptyList(),
+)
+
+data class CartItem(val recipeId: String, val quantity: Int)
+
+data class Order(
+    val id: String,
+    val items: List<CartItem>,
+    val createdAt: String,
+    val status: String,
+) {
+    val itemCount: Int get() = items.sumOf { it.quantity }
+}
+
+data class MealPlanEntry(val date: String, val slot: String, val recipeId: String)
+
+data class FridgeItem(
+    val id: String,
+    val name: String,
+    val amount: String,
+    val daysLeft: Int,
+    val consumed: Boolean = false,
+)
+
+data class MessageItem(
+    val id: String,
+    val title: String,
+    val body: String,
+    val time: String,
+    val unread: Boolean,
+    val kind: String,
+)
+
+data class FoodPost(
+    val id: String,
+    val title: String,
+    val author: String,
+    val imageRes: Int,
+    val likes: Int,
+    val tag: String,
+)
+
+data class AppUiState(
+    val ownerId: String = "legacy-demo",
+    val kitchenId: String = "kitchen-family",
+    val recipes: List<Recipe> = emptyList(),
+    val cart: List<CartItem> = emptyList(),
+    val orders: List<Order> = emptyList(),
+    val plans: List<MealPlanEntry> = emptyList(),
+    val fridge: List<FridgeItem> = emptyList(),
+    val messages: List<MessageItem> = emptyList(),
+    val posts: List<FoodPost> = emptyList(),
+    val selectedDate: String = "2026-12-11",
+    val selectedCategory: String = "全部",
+    val searchQuery: String = "",
+    val themeColor: Long = 0xFFC84C35,
+    val snackbarMessage: String? = null,
+    val isLoading: Boolean = false,
+) {
+    val cartCount: Int get() = cart.sumOf { it.quantity }
+    val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->
+        (selectedCategory == "全部" || recipe.category == selectedCategory) &&
+            (searchQuery.isBlank() || recipe.title.contains(searchQuery, ignoreCase = true) ||
+                recipe.tags.any { it.contains(searchQuery, ignoreCase = true) })
+    }
+}

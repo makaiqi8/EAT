@@ -1,0 +1,202 @@
+# 验证记录
+
+日期：2026-12-12  
+项目：`/home/makaiqi/projects/EAT`
+
+## 当前持久化版本
+
+### 环境与构建
+
+- 通用环境检查显式使用与 `scripts/wsl-build.sh` 相同的项目隔离环境后，`android --purpose build` 返回 `pass`：JDK 17、Android SDK Platform 36、Build Tools 36.0.0 均为 `ready`。未安装或修改全局工具。
+- 目录整理后执行 `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`：BUILD SUCCESSFUL；测试 XML 为 `tests=8, failures=0, errors=0, skipped=0`。
+- Lint XML：0 错误，14 条 Warning，其中 3 条 `GradleDependency`、11 条 `NewerVersionAvailable`。这些是依赖版本提示，不在本切片盲目升级。
+
+### 八项 JVM 测试
+
+1. `emptyCartCannotCreateOrder`：空菜篮不能创建订单。
+2. `sameRecipeAccumulatesAndOrderSnapshotsCart`：同一菜累计为 2 份，新订单为 `ORD-1002`，菜名快照为“番茄炒蛋”、价格快照为 18，提交后菜篮清空。
+3. `newRepositoryInstanceSeesPersistedChanges`：第二个仓库实例读取到菜篮、计划、冰箱与主题变更。
+4. `mealSlotIsReplacedInsteadOfDuplicated`：同日同餐次替换而不是重复。
+5. `blankRecipeNameIsRejected`：空白菜谱名被拒绝。
+6. `fridgeItemCanBeAddedAndConsumed`：冰箱食材可新增与消耗。
+7. `seedDoesNotOverwriteOrDuplicateUserData`：示例种子不覆盖、不重复用户数据。
+8. `stateEmitsSeededSnapshot`：StateFlow 发出完成初始化的快照。
+
+证据：`app/build/test-results/testDebugUnitTest/TEST-com.mashangkaifan.eat.data.AppRepositoryTest.xml`。
+
+测试使用 Robolectric `@Config(sdk = [35])`、JDK 17 和每项独立的内存数据库。第二个仓库实例仍共享同一个内存数据库，因此这些结果不等同于数据库磁盘重开、真实进程强制停止/重启或 Android 17 真机结果。
+
+### 当前 APK
+
+- 路径：`app/build/outputs/apk/debug/app-debug.apk`。
+- 包名：`com.mashangkaifan.eat`；versionName `0.1.0`；versionCode `1`。
+- minSdk 26；targetSdk 36；compileSdk 36；应用名“马上开饭”。
+- `apksigner verify --print-certs` 通过，签名者为 Android Debug。
+- 大小：21,241,624 字节。
+- SHA-256：`24b38a65f6ce87a2cb5c360da49fd24e1f0a50b75849c7dcf5101165fd8e1d09`。
+
+这是 Debug 测试安装包，不是商店发布包。构建任务的 UP-TO-DATE 表示 Gradle 已核对输入，不把文件时间单独当作旧包证据。
+
+## 当前未执行的设备验收
+
+用户已主动断开安卓设备，实时预览已停止。本次没有连接设备、安装当前持久化 APK、强制停止/重启应用或执行真机交互。历史真机结果不得套用到当前版本。`.mcp.json` 和两个设备脚本已移除历史默认序列号；未显式提供 `ANDROID_SERIAL` 时均在启动 ADB/scrcpy 前退出。
+
+重新连接并获得明确授权后，需要验证：下单和修改各业务数据 → 强制停止仅本应用 → 重新启动 → 检查订单快照、计划、冰箱、消息已读、主题和菜篮状态；不得清除用户数据或卸载其他应用。
+
+## 历史真机验证（2026-12-11，持久化改造前）
+
+设备为 Xiaomi 2509FPN0BC，Android 17（API 37），通过无线调试连接 WSL。当时只安装并更新当时的 Debug APK，未清除用户数据、卸载其他应用、root、刷机或修改系统设置。
+
+当时逐控件验证通过 11 步：启动首页；打开厨房订单；打开探索发现；消息页显示全部已读；打开我的厨房；返回首页；加一道菜；进入菜篮；提交订单显示 `ORD-1002`；返回首页；菜篮悬浮条消失。
+
+历史证据位于项目内 `.verification/native-flow-results.json` 及对应 UI XML/PNG。它们证明的是当时的页面流程，不证明本次 Room＋DataStore 版本已在真机运行。
+
+## 历史实时预览
+
+- `scrcpy-mcp` 在项目内运行，MJPEG 仅绑定 `127.0.0.1:7183`，侧边栏包装页仅绑定 `127.0.0.1:7184`。
+- 当时侧边栏实际读取到 `472×1024` 图像，连续帧签名不同。
+- 预览不依赖云端视觉模型，未上传手机截图；当前已停止。
+
+## 交付物与边界
+
+- Debug APK：`deliverables/EAT-debug.apk`
+- 源码包：`deliverables/EAT-source.zip`
+- 校验文件：`deliverables/SHA256SUMS.txt`
+- 架构：`docs/ARCHITECTURE.md`
+- 实施切片：`docs/plans/SL-001-persistence.md`
+- 实时预览：`docs/PHONE_PREVIEW.md`
+- 会话交接：`HANDOFF.md`
+
+订单、克隆、日记和厨房币仍为本地演示，未连接真实服务器。多厨房完整查询隔离、服务器同步和真实进程恢复不属于当前已验收能力。
+
+
+## 需求评审与技术核验（2026-12-12，非功能实现验收）
+
+- 已逐页阅读 111 张参考图并完成用户文字确认，结果见 `docs/REQUIREMENTS_BASELINE.md`。图片中的旧商业逻辑以最新文字为准。
+- 新增参考图已通过 WSL 内部通道复制到项目 `业务功能需求参考/` 并逐文件 SHA-256 核对；它们仅作需求证据，不进入源码包。
+- PocketBase 官方文档确认可用唯一用户名字段进行密码认证，内置密码重置可使旧令牌失效。选择该路线进行 SL-002 本地验证，不表示已经部署或实现。
+- 找回密码确定采用一次性恢复码，禁止匿名改密；恢复码的生成、校验、轮换及旧令牌失效尚待切片 A 验证。
+- 本阶段未修改 Android 业务源码，未重新运行测试或生成新版 APK；上述 SL-001 的 8 项测试与哈希仍是历史原型结果。
+
+
+
+## SL-002 切片 A：本地 PocketBase 验证（2026-12-12）
+
+### 工具与运行边界
+
+- 官方发布渠道固定 PocketBase `v0.40.6`；Linux amd64 ZIP SHA-256 为 `0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f`。`bash scripts/pocketbase-install.sh` 复核已安装版本通过，未安装全局工具。
+- `scripts/backend-dev.sh` 显式绑定 `127.0.0.1`；开发数据固定为 `backend/pb_data/`。测试使用项目内临时目录和随机回环端口，结束后清理临时目录与进程。
+- 后端源码位于 `backend/pb_migrations/`、`backend/pb_hooks/`、`backend/tests/`；没有创建云项目、开放局域网／公网监听或接入短信。
+
+### 集成测试
+
+执行 `bash scripts/backend-test.sh`：`Ran 7 tests`，最终结果 `OK`，7/7 通过、0 失败、无资源告警。
+
+1. 注册、官方密码登录、令牌刷新、默认厨房与 `OWNER` 成员关系；数据库只存恢复码 SHA-256，不存原始恢复码。
+2. `+86`、空格和连字符规范化后的重复手机号注册失败，错误密码登录失败，不重复创建账号、厨房或成员关系。
+3. 两个账号获得不同用户标识码和默认厨房；B 不能读取或修改 A 的厨房，匿名列表／查看请求被服务端拒绝。
+4. 测试专用 hooks 强制默认厨房创建失败，账号、厨房、成员和恢复码均回滚为 0；故障注入代码只存在于测试临时目录。
+5. 恢复码只能兑换一次官方密码重置令牌，用后轮换且新码可用；官方 `confirm-password-reset` 返回 204 后，旧认证令牌刷新返回 401，旧密码失败、新密码成功。
+6. 仅手机号、错误恢复码、他人手机号和伪造重置令牌均不能改密。
+7. 过期恢复码被拒绝，原密码仍可使用。
+
+恢复流程为“受控恢复码接口校验并轮换 → 返回短期官方重置令牌与新恢复码 → 客户端调用官方确认重置接口”。没有在自定义接口中直接写新密码；旧令牌失效由 PocketBase 官方流程完成。
+
+### 尚未覆盖
+
+- 当前只完成 SL-002 切片 A；Android 登录 UI、Keystore 会话、Room 账号作用域、切片 B／C／D 均未实施。未修改 Android 源码，未重跑 JVM、APK 或 Lint，现有 APK 仍是 SL-001 原型。
+- 注册／登录／找回的频率限制尚未实现或验证；本地技术验证不等于生产认证或云部署。无短信意味着手机号所有权未核验，号码回收或冒用风险仍存在。
+- 本次不需要且未连接安卓设备；SL-001 真机重启缺口与后续双账号真机验收继续保留。
+
+
+
+## SL-002 切片 B：Android 认证、会话与界面（2026-12-12）
+
+### 源码与后端
+
+- 新增 `data/auth/`：Retrofit／OkHttp API、AuthRepository、错误映射和 AES/GCM Android Keystore 会话存储；未使用日志拦截器，密码与恢复码不写入普通 DataStore，会话备份文件已从系统备份排除。
+- 新增 `feature/auth/`：注册、登录、找回、修改密码、退出、一次性恢复码页和真实默认厨房账号页。未登录页不展示旧演示厨房；登录后暂不开放未隔离的旧五 Tab。
+- 新增后端迁移与字段保护，官方修改密码接口要求旧密码；`bash scripts/backend-test.sh` 8/8 通过，验证旧密码错误拒绝、正确修改后旧令牌失效及标识字段不可越权修改。
+- Room 升级到 schema 2，新增默认厨房表与 1→2 migration；登录写入默认厨房，退出及直接切换账号都会清理前一账号的私有厨房缓存。
+
+### JVM 与构建
+
+- 执行 `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`：BUILD SUCCESSFUL。
+- 全部 24 项 JVM 测试通过，0 失败、0 错误、0 跳过：SL-001 8 项、AuthRepository 7 项、EncryptedSessionStore 2 项、AuthViewModel 3 项、Compose AuthGate 4 项。
+- 会话测试验证新实例恢复、明文令牌／手机号不出现在 SharedPreferences 载荷、退出清除。Robolectric 使用测试专用 `FakeAndroidKeyStore` Provider 执行同一生产 AES/GCM 路径，不宣称硬件 Keystore 已验证。
+- Compose 测试验证旧演示数据不出现、真实厨房与账号操作、恢复码优先显示、密码可见性切换、登录提交和滚动到退出按钮。
+- Lint：0 错误、16 条 Warning，仅为 `GradleDependency`／`NewerVersionAvailable`。OkHttp 5.5.1 要求 compileSdk 37，本项目保持 36，并依据 Retrofit 3.0.0 官方 POM 固定 OkHttp 4.12.0，没有升级 AGP 或盲目追逐新版本。
+- 当前构建 APK：`app/build/outputs/apk/debug/app-debug.apk`；SHA-256 `c966e662d6c134b429668826a9f3a59f93f6c486f9b19613d437a6312cffe198`；`apksigner verify` 通过，签名者为 Android Debug。该文件未复制到交付目录，`deliverables/` 仍是 SL-001 历史包。
+
+### 尚未覆盖
+
+- 未连接设备，未做真实进程强制停止／重启、硬件 Keystore、屏幕截图视觉检查或真机交互；24 项 JVM 测试不能替代这些验收。
+- 切片 C 尚未实施：旧 Room 实体的账号／厨房作用域、完整服务端成员角色隔离和历史价格模型迁移仍未完成。旧演示数据仅在代码中保留，当前认证导航不展示。
+- 本地后端不等于云部署；注册／登录／找回限流仍未实现，手机号所有权仍未通过短信核验。切片 D 的交付打包与真机验收尚未执行。
+
+
+
+## SL-002 切片 C：账号与厨房数据隔离（2026-12-12）
+
+### 服务端权限
+
+- 新增 `recipes` 集合，但直接集合 API 默认锁定；厨房、成员和菜谱通过受控 JSVM 命令访问，服务端直接查询 `kitchen_members` 判断角色，不依赖客户端自报权限或复杂联表规则。
+- 四账号集成测试通过：创建者／管理员可读全部菜谱并管理，普通成员只能读正常上架内容，局外人不能读取或修改。管理员可查看成员列表，普通成员只查看本人成员关系。
+- `bash scripts/backend-test.sh`：9/9 通过，包含原有认证、恢复码、修改密码和新增角色／菜谱隔离。
+
+### Android 与迁移
+
+- 所有业务 DAO 查询和写入同时使用 `ownerId + kitchenId`；`AppUiState` 显式携带当前作用域，真实账号不会读取 `legacy-demo / kitchen-family` 的旧演示数据。
+- 登录通过 `/api/eat/kitchens` 拉取本人及加入的厨房，并优先选择本人拥有的默认厨房；直接切换账号会清理前一账号缓存。
+- Room 升级 schema 3：为菜谱、菜篮、订单、计划、冰箱、消息和分享增加 `ownerId`，删除 `price`、`total`、`priceSnapshot`。订单只保留菜名与数量快照。
+- 2→3 迁移测试验证旧行保留并归为 `legacy-demo`，价格列实际删除；schema 导出加入 main／test／androidTest assets。
+- 五 Tab 已在认证后恢复，但只展示当前账号数据；“我的厨房”使用真实账号信息。价格、厨房币、等级、厨房克隆及硬编码 `r1/r2` 展示已移除。
+
+### 全量验证
+
+- Android JVM：30/30 通过，0 失败、0 错误、0 跳过。覆盖 SL-001 回归、认证、会话、双账号缓存、账号／厨房隔离、2→3 迁移及 Compose 测试。
+- `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`：BUILD SUCCESSFUL。
+- Lint：0 错误、16 条 Warning，仅为 `GradleDependency`／`NewerVersionAvailable`。
+- 当前 APK：`app/build/outputs/apk/debug/app-debug.apk`；SHA-256 `1b2c36b784aaa40bfbcd73f77824a6304ebb4a18a9a51c42a05f4d0fc0345c1a`；`apksigner verify` 通过，未复制到交付目录。
+
+### 尚未覆盖
+
+- 未连接安卓设备，未做真实进程重启、硬件 Keystore、屏幕截图视觉检查或真机交互；当前结果不等于设备验收。
+- 多厨房创建／加入的完整 Android 流程、共享订单批次、聚会、联系人、同步与 SL-003 后续业务未实施；本地后端仍非云部署。
+- 注册／登录／找回限流、交付打包和真机验收仍待后续切片；交付目录仍是 SL-001 历史包。
+
+
+
+## SL-002 切片 D：本地交付与打包（2026-12-12）
+
+### 交付物
+
+- Debug APK：`deliverables/EAT-debug.apk`，21,612,194 字节，SHA-256 `1b2c36b784aaa40bfbcd73f77824a6304ebb4a18a9a51c42a05f4d0fc0345c1a`；`apksigner verify` 通过。
+- 源码包：`deliverables/EAT-source.zip`，条目数以实际交付清单为准，文件大小以实际交付文件为准；ZIP CRC 完整性检查通过，已注册为 `android-source`。
+- 校验文件：`deliverables/SHA256SUMS.txt`，在 `deliverables/` 内执行 `sha256sum -c SHA256SUMS.txt`，APK 与源码包均为 `OK`。最终哈希以此文件为准。
+- 可复现打包入口：`bash scripts/package-deliverables.sh`，会先运行后端 9 项测试和 Android 30 项 JVM 测试、APK 与 Lint，再复制 APK、生成源码包和校验文件并验证签名。
+
+### 源码包排除项
+
+- 采用明确白名单：Android 源码与 schema、后端 hooks／migrations／tests、文档、Gradle 与项目脚本。
+- 不包含 `.toolchain`、Gradle／npm 缓存、`backend/pb_data/`、测试临时数据库、构建输出、`.verification` 设备证据、用户参考图、历史交付物、日志、恢复码或真实令牌。
+- 测试中的假 token／恢复码仅为合成测试夹具，不是用户凭证；本地开发默认后端地址 `127.0.0.1`，不包含云项目或生产密钥。
+- 历史手机预览文档中的具体设备地址已替换为授权占位符；设备仍断开，未执行安装、预览或真机交互。
+
+### 保留缺口
+
+- 真机注册／登录／退出／重启、硬件 Keystore、真实进程恢复和屏幕视觉交互仍未执行，等待用户连接并明确授权后单独验收。
+- 注册／登录／找回限流和 SL-003 后续业务尚未实施；本地交付不代表云部署或生产认证。
+
+
+
+## 账号限流加固（2026-12-12）
+
+- 新增 `backend/pb_hooks/eat_rate_limits.pb.js`，使用 PocketBase 原生限流中间件，按路径和客户端 IP 分桶，没有自研通用限流框架。
+- 注册：5 次／10 分钟；密码登录：10 次／10 分钟；恢复码兑换：5 次／15 分钟；官方确认重置：5 次／15 分钟。
+- 注册限流：前 5 次 201，第 6 次 429。
+- 登录限流：前 10 次错误密码 400，第 11 次即使正确密码也 429；注册独立桶仍返回 201。
+- 恢复码限流：前 5 次错误恢复码 400，第 6 次 429；登录独立桶仍返回 200。
+- 官方确认重置限流：前 5 次伪造令牌 400，第 6 次 429。
+- `bash scripts/backend-test.sh` 全部 13 项测试通过，原有认证、默认厨房、角色、恢复码和修改密码无回归。未连接安卓设备，未创建云服务或开放公网监听。
+- 联系人搜索与后续业务接口需在各自切片单独限流；生产阈值与代理行为仍需部署前复核。

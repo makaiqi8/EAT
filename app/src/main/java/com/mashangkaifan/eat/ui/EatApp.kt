@@ -1,0 +1,151 @@
+package com.mashangkaifan.eat.ui
+
+import android.app.Activity
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.mashangkaifan.eat.R
+import com.mashangkaifan.eat.data.AppUiState
+import com.mashangkaifan.eat.feature.cart.CartScreen
+import com.mashangkaifan.eat.feature.discover.DiscoverScreen
+import com.mashangkaifan.eat.feature.fridge.FridgeScreen
+import com.mashangkaifan.eat.feature.home.HomeScreen
+import com.mashangkaifan.eat.feature.messages.MessagesScreen
+import com.mashangkaifan.eat.feature.orders.OrdersScreen
+import com.mashangkaifan.eat.feature.plan.MealPlanScreen
+import com.mashangkaifan.eat.feature.profile.ProfileScreen
+import com.mashangkaifan.eat.feature.auth.AuthActions
+import com.mashangkaifan.eat.feature.auth.AuthUiState
+import com.mashangkaifan.eat.feature.recipe.AddRecipeScreen
+import com.mashangkaifan.eat.feature.recipe.RecipeDetailScreen
+import com.mashangkaifan.eat.feature.settings.ThemeScreen
+import com.mashangkaifan.eat.ui.components.AppBottomBar
+import com.mashangkaifan.eat.ui.components.JellyBackground
+import com.mashangkaifan.eat.ui.components.JellyImage
+import com.mashangkaifan.eat.ui.components.bottomItems
+import com.mashangkaifan.eat.ui.navigation.AppDestination
+
+@Composable
+fun EatApp(state: AppUiState, actions: AppActions, authState: AuthUiState, authActions: AuthActions) {
+    val backStack = rememberNavBackStack(AppDestination.Home)
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var current by remember { mutableStateOf(backStack.lastOrNull() as? AppDestination ?: AppDestination.Home) }
+    val topLevels = remember { bottomItems.map { it.destination } }
+
+    fun goBack() {
+        if (backStack.size > 1) {
+            backStack.removeLastOrNull()
+            current = backStack.last() as AppDestination
+        } else {
+            (context as? Activity)?.finish()
+        }
+    }
+
+    fun selectTop(destination: AppDestination) {
+        if (current == destination) return
+        current = destination
+        backStack[backStack.lastIndex] = destination
+    }
+
+    fun navigate(destination: AppDestination) {
+        current = destination
+        backStack.add(destination)
+    }
+
+    LaunchedEffect(state.snackbarMessage) {
+        state.snackbarMessage?.let {
+            snackbar.showSnackbar(it)
+            actions.consumeSnackbar()
+        }
+    }
+
+    JellyBackground {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                if (!state.isLoading && current in topLevels) AppBottomBar(current, ::selectTop)
+            },
+        ) { padding ->
+            if (state.isLoading) {
+                LoadingKitchen(Modifier.fillMaxSize().padding(padding))
+            } else {
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                onBack = { goBack() },
+                entryProvider = entryProvider {
+                    entry<AppDestination.Home> {
+                        HomeScreen(
+                            state, actions,
+                            onRecipe = { navigate(AppDestination.RecipeDetail(it)) },
+                            onAddRecipe = { navigate(AppDestination.AddRecipe) },
+                            onPlan = { navigate(AppDestination.MealPlan) },
+                            onFridge = { navigate(AppDestination.Fridge) },
+                            onCart = { navigate(AppDestination.Cart) },
+                            onRandom = {
+                                actions.randomRecipe()?.let { navigate(AppDestination.RecipeDetail(it.id)) }
+                            },
+                        )
+                    }
+                    entry<AppDestination.Orders> { OrdersScreen(state, actions, onGoHome = { selectTop(AppDestination.Home) }) }
+                    entry<AppDestination.Discover> { DiscoverScreen(state, onRecipe = { navigate(AppDestination.RecipeDetail(it)) }) }
+                    entry<AppDestination.Messages> { MessagesScreen(state, actions) }
+                    entry<AppDestination.Profile> {
+                        ProfileScreen(
+                            authState = authState,
+                            authActions = authActions,
+                            onPlan = { navigate(AppDestination.MealPlan) },
+                            onFridge = { navigate(AppDestination.Fridge) },
+                            onTheme = { navigate(AppDestination.ThemeSettings) },
+                        )
+                    }
+                    entry<AppDestination.RecipeDetail> { key ->
+                        RecipeDetailScreen(key.recipeId, state, actions, onBack = ::goBack)
+                    }
+                    entry<AppDestination.AddRecipe> {
+                        AddRecipeScreen(actions, onBack = ::goBack, onSaved = { id ->
+                            backStack.removeLastOrNull()
+                            navigate(AppDestination.RecipeDetail(id))
+                        })
+                    }
+                    entry<AppDestination.Cart> {
+                        CartScreen(
+                            state, actions, onBack = ::goBack,
+                            onGoHome = { selectTop(AppDestination.Home) },
+                            onOrderComplete = { selectTop(AppDestination.Orders) },
+                        )
+                    }
+                    entry<AppDestination.MealPlan> { MealPlanScreen(state, actions, onBack = ::goBack) }
+                    entry<AppDestination.Fridge> { FridgeScreen(state, actions, onBack = ::goBack) }
+                    entry<AppDestination.ThemeSettings> { ThemeScreen(state, actions, onBack = ::goBack) }
+                },
+            )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun LoadingKitchen(modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            JellyImage(R.drawable.jelly_chef, "正在打开厨房", Modifier.size(96.dp))
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator()
+            Spacer(Modifier.height(12.dp))
+            Text("正在打开你的厨房…", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}

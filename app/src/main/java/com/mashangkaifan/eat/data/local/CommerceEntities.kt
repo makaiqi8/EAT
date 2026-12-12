@@ -1,0 +1,108 @@
+package com.mashangkaifan.eat.data.local
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "ingredients",
+    foreignKeys = [ForeignKey(RecipeEntity::class, ["id"], ["recipeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("recipeId"), Index(value = ["recipeId", "position"], unique = true)],
+)
+data class IngredientEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recipeId: String,
+    val body: String,
+    val position: Int,
+)
+
+@Entity(
+    tableName = "steps",
+    foreignKeys = [ForeignKey(RecipeEntity::class, ["id"], ["recipeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("recipeId"), Index(value = ["recipeId", "position"], unique = true)],
+)
+data class StepEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recipeId: String,
+    val body: String,
+    val position: Int,
+)
+
+@Entity(
+    tableName = "cart_items",
+    primaryKeys = ["ownerId", "kitchenId", "recipeId"],
+    foreignKeys = [ForeignKey(RecipeEntity::class, ["id"], ["recipeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("recipeId")],
+)
+data class CartItemEntity(
+    val ownerId: String,
+    val kitchenId: String,
+    val recipeId: String,
+    val quantity: Int,
+)
+
+@Entity(
+    tableName = "orders",
+    indices = [Index(value = ["ownerId", "kitchenId"]), Index(value = ["clientOpId"], unique = true)],
+)
+data class OrderEntity(
+    @PrimaryKey val id: String,
+    val ownerId: String,
+    val kitchenId: String,
+    val clientOpId: String,
+    val status: String,
+    val createdAt: String,
+    val version: Long = 1,
+)
+
+@Entity(
+    tableName = "order_items",
+    primaryKeys = ["orderId", "recipeId"],
+    foreignKeys = [ForeignKey(OrderEntity::class, ["id"], ["orderId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("orderId")],
+)
+data class OrderItemEntity(
+    val orderId: String,
+    val recipeId: String,
+    val titleSnapshot: String,
+    val quantity: Int,
+)
+
+@Entity(
+    tableName = "meal_plans",
+    foreignKeys = [ForeignKey(RecipeEntity::class, ["id"], ["recipeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["ownerId", "kitchenId", "date", "slot"], unique = true), Index("recipeId")],
+)
+data class MealPlanEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerId: String,
+    val kitchenId: String,
+    val date: String,
+    val slot: String,
+    val recipeId: String,
+    val version: Long = 1,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "fridge_items",
+    indices = [Index(value = ["ownerId", "kitchenId"]), Index(value = ["ownerId", "kitchenId", "daysLeft"])],
+)
+data class FridgeItemEntity(
+    @PrimaryKey val id: String,
+    val ownerId: String,
+    val kitchenId: String,
+    val name: String,
+    val amount: String,
+    val daysLeft: Int,
+    val consumed: Boolean = false,
+    val version: Long = 1,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "seed_metadata")
+data class SeedMetadataEntity(
+    @PrimaryKey val key: String,
+    val value: String,
+)
