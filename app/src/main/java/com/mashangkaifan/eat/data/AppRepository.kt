@@ -34,6 +34,7 @@ import com.mashangkaifan.eat.data.orders.OrderSyncProcessor
 import com.mashangkaifan.eat.data.orders.OrderSyncScheduler
 import com.mashangkaifan.eat.data.orders.toApiWrite
 import com.mashangkaifan.eat.data.orders.toDomainRecipe
+import com.mashangkaifan.eat.data.social.Gathering
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -74,6 +75,8 @@ private data class TransientState(
     val categories: List<KitchenCategory> = emptyList(),
 )
 
+private data class GatheringSelection(val cacheOwnerId: String, val gathering: Gathering)
+
 private data class ScopedSnapshot(val scope: AccountScope, val snapshot: PersistedSnapshot)
 
 private data class SocialSnapshot(
@@ -98,8 +101,10 @@ class AppRepository @Inject constructor(
     private var exposedState: StateFlow<AppUiState>? = null
     private val orderStore = OrderLocalStore(database)
     private val json = Json { ignoreUnknownKeys = true }
-    private val scopeFlow = combine(sessionStore.session, preferences.currentKitchenId) { session, kitchenId ->
+    private val activeGathering = MutableStateFlow<GatheringSelection?>(null)
+    private val scopeFlow = combine(sessionStore.session, preferences.currentKitchenId, activeGathering) { session, kitchenId, selection ->
         if (session == null) LegacyDemoScope
+        else if (selection != null && selection.cacheOwnerId == session.userId) AccountScope(session.userId, selection.gathering.kitchenId, selection.gathering.id)
         else AccountScope(session.userId, kitchenId.ifBlank { session.defaultKitchenId })
     }
 
@@ -132,10 +137,17 @@ class AppRepository @Inject constructor(
                 categories = ui.categories,
                 pendingSyncCount = snapshot.pendingSyncCount,
                 failedSyncCount = snapshot.failedSyncCount,
+                gatheringId = scoped.scope.gatheringId,
+                activeGatheringTitle = if (scoped.scope.gatheringId.isBlank()) "" else activeGathering.value?.gathering?.title.orEmpty(),
             )
         }.stateIn(scope, SharingStarted.Eagerly, AppUiState(isLoading = true))
         exposedState = result
         scope.launch { initialize() }
+        scope.launch {
+            sessionStore.session.collect { session ->
+                if (session?.userId != activeGathering.value?.cacheOwnerId) activeGathering.value = null
+            }
+        }
         return result
     }
 
@@ -194,6 +206,12 @@ class AppRepository @Inject constructor(
             .filter { it.recipe.mustOrder && it.recipe.status == "PUBLISHED" }
             .map { it.recipe.id }.toSet()
     }
+
+    suspend fun enterGathering(gathering: Gathering) {
+        val current = currentScope()
+        if (current.ownerId != LegacyDemoScope.ownerId) activeGathering.value = GatheringSelection(current.ownerId, gathering)
+    }
+    fun leaveGathering() { activeGathering.value = null }
 
     suspend fun submitOrder(): Boolean {
         val scope = currentScope()

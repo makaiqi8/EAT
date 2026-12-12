@@ -124,6 +124,8 @@ data class AppUiState(
     val categories: List<KitchenCategory> = emptyList(),
     val pendingSyncCount: Int = 0,
     val failedSyncCount: Int = 0,
+    val gatheringId: String = "",
+    val activeGatheringTitle: String = "",
 ) {
     val cartCount: Int get() = cart.sumOf { it.quantity }
     val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->

@@ -45,6 +45,8 @@ private class RecordingAppActions : AppActions {
     override suspend fun submitOrder(): Boolean = true
     override fun retryFailedSync() { retries += 1 }
     override fun refreshKitchen() { refreshes += 1 }
+    override fun enterGathering(gathering: com.mashangkaifan.eat.data.social.Gathering) = Unit
+    override fun leaveGathering() = Unit
     override fun updateOrderStatus(orderId: String, status: String) = Unit
     override fun bulkUpdateOrders(orderIds: List<String>, status: String) = Unit
     override fun toggleOrderItemCancelled(itemId: String) = Unit

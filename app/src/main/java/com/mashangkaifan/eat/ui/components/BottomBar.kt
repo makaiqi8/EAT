@@ -31,7 +31,7 @@ val bottomItems = listOf(
     BottomItem(AppDestination.Home, "菜谱", Icons.Rounded.Restaurant),
     BottomItem(AppDestination.Orders, "订单", Icons.Rounded.Receipt),
     BottomItem(AppDestination.Discover, "发现", Icons.Rounded.Explore),
-    BottomItem(AppDestination.Messages, "消息", Icons.Rounded.ChatBubble),
+    BottomItem(AppDestination.Contacts, "联系人", Icons.Rounded.Contacts),
     BottomItem(AppDestination.Profile, "我的", Icons.Rounded.Person),
 )
 
