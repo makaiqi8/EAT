@@ -34,6 +34,7 @@ interface AppActions {
     suspend fun submitOrder(): Boolean
     fun retryFailedSync()
     fun refreshKitchen()
+    fun refreshCurrentSource()
     fun enterGathering(gathering: Gathering)
     fun leaveGathering()
     fun updateOrderStatus(orderId: String, status: String)
@@ -97,6 +98,11 @@ class AppViewModel @Inject constructor(
     }
     override fun enterGathering(gathering: Gathering) { viewModelScope.launch { repository.enterGathering(gathering) } }
     override fun leaveGathering() = repository.leaveGathering()
+    override fun refreshCurrentSource() {
+        viewModelScope.launch {
+            try { repository.refreshCurrentSource() } catch (error: Exception) { repository.showMessage(error.message ?: "数据刷新失败，请稍后重试") }
+        }
+    }
     override fun refreshKitchen() {
         viewModelScope.launch {
             try {

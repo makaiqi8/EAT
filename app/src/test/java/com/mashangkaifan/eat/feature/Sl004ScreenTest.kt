@@ -1,8 +1,12 @@
 package com.mashangkaifan.eat.feature
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mashangkaifan.eat.data.social.*
+import com.mashangkaifan.eat.data.AppUiState
+import com.mashangkaifan.eat.data.Order
+import com.mashangkaifan.eat.feature.orders.OrdersScreen
 import com.mashangkaifan.eat.feature.contacts.ContactsScreen
 import com.mashangkaifan.eat.feature.gathering.GatheringDetailScreen
 import com.mashangkaifan.eat.feature.gathering.GatheringsScreen
@@ -72,6 +76,21 @@ class Sl004ScreenTest {
         compose.onNodeWithText("邀请码", substring=true).assertDoesNotExist()
         compose.onNodeWithText("进入点菜").performClick()
         assertEquals("g1", entered)
+    }
+
+
+    @Test fun gatheringOrdersShowSubmittersAndRespectRoleAndReadOnly() {
+        val orders = listOf(
+            Order("o1", emptyList(), "now", "ACCEPTED", "b1", 1, "1000", "user-a", "g1", "成员 A"),
+            Order("o2", emptyList(), "now", "ACCEPTED", "b2", 1, "1001", "user-b", "g1", "成员 B"),
+        )
+        val ui = mutableStateOf(AppUiState(ownerId="host", gatheringId="g1", orders=orders, canManageOrders=true))
+        compose.setContent { EatTheme { OrdersScreen(ui.value, RecordingAppActions(), onGoHome={}) } }
+        compose.onNodeWithText("成员 A", substring=true).assertExists()
+        compose.onNodeWithText("出餐").assertExists()
+        compose.runOnUiThread { ui.value = ui.value.copy(ownerId="user-a", canManageOrders=false, isSourceReadOnly=true) }
+        compose.onNodeWithText("出餐").assertDoesNotExist()
+        compose.onNodeWithText("按本批再次点菜").assertDoesNotExist()
     }
 
     @Test fun bottomBarUsesContactsInsteadOfMessages() {

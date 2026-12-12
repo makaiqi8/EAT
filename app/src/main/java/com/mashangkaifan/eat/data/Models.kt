@@ -126,6 +126,8 @@ data class AppUiState(
     val failedSyncCount: Int = 0,
     val gatheringId: String = "",
     val activeGatheringTitle: String = "",
+    val canManageOrders: Boolean = false,
+    val isSourceReadOnly: Boolean = false,
 ) {
     val cartCount: Int get() = cart.sumOf { it.quantity }
     val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->

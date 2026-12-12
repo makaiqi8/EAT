@@ -34,6 +34,8 @@ internal class FakeSessionStore : SessionStore {
 
 class FakeKitchenApi : KitchenApi {
     var submitCount = 0
+    var gatheringSubmitCount = 0
+    var gatheringOrderItems: List<ApiOrder>? = null
     var submitError: RuntimeException? = null
     var memberRole = "OWNER"
     var lastBatch: ApiBatchWrite? = null
@@ -212,6 +214,25 @@ class FakeKitchenApi : KitchenApi {
         if (order.batches.flatMap { it.items }.none { it.status == "ACTIVE" }) order = order.copy(status = "CANCELLED")
         return order
     }
+
+    override suspend fun gatheringRecipes(token: String, gatheringId: String): ApiRecipeList = recipes(token, "kitchen-a")
+    override suspend fun gatheringOrders(token: String, gatheringId: String): ApiOrderList =
+        ApiOrderList(gatheringOrderItems ?: listOf(order.copy(id="gathering-order", gatheringId=gatheringId, batches=listOf(firstBatch.copy(id="gathering-batch")))))
+    override suspend fun submitGatheringBatch(token: String, gatheringId: String, request: ApiBatchWrite): ApiOrder {
+        gatheringSubmitCount += 1; submitError?.let { throw it }; lastBatch = request
+        return order.copy(id="gathering-order", gatheringId=gatheringId, batches=listOf(firstBatch.copy(id="gathering-batch", clientOpId=request.clientOpId)))
+    }
+    override suspend fun bulkGatheringOrders(token: String, gatheringId: String, request: ApiOrderBulkWrite): ApiOrderList {
+        order = order.copy(status=request.status, gatheringId=gatheringId); return ApiOrderList(listOf(order))
+    }
+
+    fun useTwoGatheringOwners() {
+        gatheringOrderItems = listOf(
+            order.copy(id="order-a", gatheringId="g1", ownerId="user-a", ownerDisplayName="成员 A", batches=listOf(firstBatch.copy(id="batch-a"))),
+            order.copy(id="order-b", gatheringId="g1", ownerId="user-b", ownerDisplayName="成员 B", batches=listOf(secondBatch.copy(id="batch-b"))),
+        )
+    }
+
 }
 
 @RunWith(RobolectricTestRunner::class)

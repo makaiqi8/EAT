@@ -27,7 +27,7 @@ fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoH
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TopBar("我的菜篮", onBack, actions = {
-            if (state.cart.isNotEmpty()) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.Delete, "清空菜篮") }
+            if (state.cart.isNotEmpty() && !state.isSourceReadOnly) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.Delete, "清空菜篮") }
         })
         if (state.cart.isEmpty()) {
             EmptyState("菜篮还是空的", "挑几道想吃的菜，再邀请家人一起下单。", actionText = "去选菜", onAction = onGoHome)
@@ -43,9 +43,9 @@ fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoH
                                 Text(recipe.title, style = MaterialTheme.typography.titleMedium)
                                 Text("${recipe.minutes} 分钟 · ${recipe.difficulty}", style = MaterialTheme.typography.bodySmall, color = MutedInk)
                                 if (recipe.mustOrder) Text("必点菜", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                                QuantityStepper(recipe.id, item.quantity) { actions.updateCart(recipe.id, it) }
+                                if (state.isSourceReadOnly) Text("× ${item.quantity}") else QuantityStepper(recipe.id, item.quantity) { actions.updateCart(recipe.id, it) }
                             }
-                            IconButton(onClick = { actions.removeCartItem(recipe.id) }, enabled = !recipe.mustOrder || state.canManageKitchen) {
+                            IconButton(onClick = { actions.removeCartItem(recipe.id) }, enabled = !state.isSourceReadOnly && (!recipe.mustOrder || state.canManageOrders)) {
                                 Icon(Icons.Rounded.Delete, "删除${recipe.title}")
                             }
                         }
@@ -72,7 +72,7 @@ fun CartScreen(state: AppUiState, actions: AppActions, onBack: () -> Unit, onGoH
                             { scope.launch { if (actions.submitOrder()) onOrderComplete() } },
                             Modifier.testTag("submit-order"),
                             icon = Icons.Rounded.ShoppingCart,
-                            enabled = state.pendingSyncCount == 0 && state.failedSyncCount == 0,
+                            enabled = !state.isSourceReadOnly && state.pendingSyncCount == 0 && state.failedSyncCount == 0,
                         )
                     }
                     if (state.failedSyncCount > 0) {

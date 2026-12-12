@@ -7,20 +7,23 @@ import kotlinx.coroutines.flow.first
 
 suspend fun AppRepository.addToCart(recipeId: String) {
     val scope = currentScope()
-    database.recipeDao().getRecipeWithDetails(recipeId, scope.ownerId, scope.kitchenId) ?: return
-    val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId)
+    if (readOnly(scope)) { showMessage("聚会已结束，历史订单只读"); return }
+    if (currentRecipes(scope).none { it.id == recipeId }) return
+    val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId, scope.gatheringId)
     database.orderDao().upsertCartItem(CartItemEntity(
         ownerId = scope.ownerId,
         kitchenId = scope.kitchenId,
         recipeId = recipeId,
         quantity = (existing?.quantity ?: 0) + 1,
+        gatheringId = scope.gatheringId,
     ))
     showMessage("已加入菜篮")
 }
 
 suspend fun AppRepository.updateCart(recipeId: String, delta: Int) {
     val scope = currentScope()
-    val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId)
+    if (readOnly(scope)) { showMessage("聚会已结束，历史订单只读"); return }
+    val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId, scope.gatheringId)
     if (existing == null) {
         if (delta > 0) addToCart(recipeId)
         return
@@ -31,25 +34,28 @@ suspend fun AppRepository.updateCart(recipeId: String, delta: Int) {
             showMessage("必点菜不能移除，创建者或管理员可调整")
             return
         }
-        database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, recipeId)
+        database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, recipeId, scope.gatheringId)
     } else {
         database.orderDao().upsertCartItem(existing.copy(quantity = quantity))
     }
 }
 
 suspend fun AppRepository.removeCartItem(recipeId: String) {
+    val activeScope = currentScope()
+    if (readOnly(activeScope)) { showMessage("聚会已结束，历史订单只读"); return }
     if (isRequiredForMember(recipeId)) {
         showMessage("必点菜不能移除，创建者或管理员可调整")
         return
     }
     val scope = currentScope()
-    database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, recipeId)
+    database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, recipeId, scope.gatheringId)
 }
 
 suspend fun AppRepository.clearCart() {
     val scope = currentScope()
+    if (readOnly(scope)) { showMessage("聚会已结束，历史订单只读"); return }
     val required = requiredRecipeIdsForMember()
-    database.orderDao().observeCart(scope.ownerId, scope.kitchenId).first().forEach { item ->
+    database.orderDao().observeCart(scope.ownerId, scope.kitchenId, scope.gatheringId).first().forEach { item ->
         if (item.recipeId !in required) database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, item.recipeId)
     }
 }
