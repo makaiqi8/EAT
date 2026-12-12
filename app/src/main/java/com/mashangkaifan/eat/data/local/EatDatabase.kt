@@ -18,8 +18,12 @@ import androidx.room.RoomDatabase
         SeedMetadataEntity::class,
         KitchenEntity::class,
         SyncOperationEntity::class,
+        ContactEntity::class,
+        GatheringEntity::class,
+        GatheringMemberEntity::class,
+        GatheringRecipeEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class EatDatabase : RoomDatabase() {
@@ -32,4 +36,5 @@ abstract class EatDatabase : RoomDatabase() {
     abstract fun seedDao(): SeedDao
     abstract fun kitchenDao(): KitchenDao
     abstract fun syncOperationDao(): SyncOperationDao
+    abstract fun socialDao(): SocialDao
 }

@@ -38,13 +38,13 @@ fun HomeScreen(
     onManageRecipes: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        LaunchedEffect(state.ownerId, state.kitchenId) { actions.refreshKitchen() }
+        LaunchedEffect(state.ownerId, state.kitchenId, state.gatheringId) { actions.refreshCurrentSource() }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("home-list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { HomeHeader(onAddRecipe, onCategories, onManageRecipes, state.canManageKitchen) }
+            item { HomeHeader(onAddRecipe, onCategories, onManageRecipes, state.canManageKitchen && state.gatheringId.isBlank()) }
             item { HomeGreeting() }
             item { HomeHero(onRandom, onPlan, onFridge) }
             item {
@@ -77,7 +77,7 @@ fun HomeScreen(
                     }
                 }
             }
-            item { SectionHeader("今天吃点好的", if (state.canManageKitchen) "添加菜谱" else null, onAddRecipe) }
+            item { SectionHeader("今天吃点好的", if (state.canManageKitchen && state.gatheringId.isBlank()) "添加菜谱" else null, onAddRecipe) }
             if (state.visibleRecipes.isEmpty()) {
                 item { EmptyState("没有找到这道菜", "换个关键词或分类试试，也可以创建自己的菜谱。", actionText = "清空搜索", onAction = { actions.setSearch(""); actions.setCategory("全部") }) }
             } else {
@@ -85,7 +85,7 @@ fun HomeScreen(
                     val quantity = state.cart.firstOrNull { it.recipeId == recipe.id }?.quantity ?: 0
                     RecipeCard(recipe, quantity, onQuantityChange = { delta ->
                         if (quantity == 0 && delta > 0) actions.addToCart(recipe.id) else actions.updateCart(recipe.id, delta)
-                    }, onClick = { onRecipe(recipe.id) })
+                    }, onClick = { onRecipe(recipe.id) }, actionsEnabled=!state.isSourceReadOnly)
                 }
             }
         }

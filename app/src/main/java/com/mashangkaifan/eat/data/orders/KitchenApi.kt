@@ -122,6 +122,8 @@ data class ApiOrder(
     val status: String,
     val created: String,
     val batches: List<ApiBatch>,
+    val gatheringId: String = "",
+    val ownerDisplayName: String = "",
 )
 
 @Serializable
@@ -191,6 +193,15 @@ interface KitchenApi {
 
     @POST("api/eat/kitchens/{kitchenId}/order-batches")
     suspend fun submitBatch(@Header("Authorization") token: String, @Path("kitchenId") kitchenId: String, @Body request: ApiBatchWrite): ApiOrder
+
+    @GET("api/eat/gatherings/{gatheringId}/recipes")
+    suspend fun gatheringRecipes(@Header("Authorization") token: String, @Path("gatheringId") gatheringId: String): ApiRecipeList
+    @GET("api/eat/gatherings/{gatheringId}/orders")
+    suspend fun gatheringOrders(@Header("Authorization") token: String, @Path("gatheringId") gatheringId: String): ApiOrderList
+    @POST("api/eat/gatherings/{gatheringId}/order-batches")
+    suspend fun submitGatheringBatch(@Header("Authorization") token: String, @Path("gatheringId") gatheringId: String, @Body request: ApiBatchWrite): ApiOrder
+    @POST("api/eat/gatherings/{gatheringId}/orders/bulk")
+    suspend fun bulkGatheringOrders(@Header("Authorization") token: String, @Path("gatheringId") gatheringId: String, @Body request: ApiOrderBulkWrite): ApiOrderList
 
     @POST("api/eat/orders/{orderId}/status")
     suspend fun updateOrderStatus(@Header("Authorization") token: String, @Path("orderId") orderId: String, @Body request: ApiStatusWrite): ApiOrder

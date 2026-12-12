@@ -5,6 +5,7 @@ import com.mashangkaifan.eat.BuildConfig
 import com.mashangkaifan.eat.data.UserPreferencesRepository
 import com.mashangkaifan.eat.data.local.EatDatabase
 import com.mashangkaifan.eat.data.orders.KitchenApi
+import com.mashangkaifan.eat.data.social.SocialApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -53,6 +54,10 @@ object AuthModule {
     @Provides
     @Singleton
     fun provideKitchenApi(retrofit: Retrofit): KitchenApi = retrofit.create(KitchenApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSocialApi(retrofit: Retrofit): SocialApi = retrofit.create(SocialApi::class.java)
 
     @Provides
     @Singleton

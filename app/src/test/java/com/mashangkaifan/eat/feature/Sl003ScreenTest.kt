@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private class RecordingAppActions : AppActions {
+internal class RecordingAppActions : AppActions {
     var retries = 0
     var refreshes = 0
     override fun setSearch(query: String) = Unit
@@ -45,6 +45,9 @@ private class RecordingAppActions : AppActions {
     override suspend fun submitOrder(): Boolean = true
     override fun retryFailedSync() { retries += 1 }
     override fun refreshKitchen() { refreshes += 1 }
+    override fun refreshCurrentSource() { refreshes += 1 }
+    override fun enterGathering(gathering: com.mashangkaifan.eat.data.social.Gathering) = Unit
+    override fun leaveGathering() = Unit
     override fun updateOrderStatus(orderId: String, status: String) = Unit
     override fun bulkUpdateOrders(orderIds: List<String>, status: String) = Unit
     override fun toggleOrderItemCancelled(itemId: String) = Unit

@@ -16,6 +16,7 @@ import com.mashangkaifan.eat.data.markMessageRead
 import com.mashangkaifan.eat.data.markAllMessagesRead
 import com.mashangkaifan.eat.data.setThemeColor
 import com.mashangkaifan.eat.data.Recipe
+import com.mashangkaifan.eat.data.social.Gathering
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -33,6 +34,9 @@ interface AppActions {
     suspend fun submitOrder(): Boolean
     fun retryFailedSync()
     fun refreshKitchen()
+    fun refreshCurrentSource()
+    fun enterGathering(gathering: Gathering)
+    fun leaveGathering()
     fun updateOrderStatus(orderId: String, status: String)
     fun bulkUpdateOrders(orderIds: List<String>, status: String)
     fun toggleOrderItemCancelled(itemId: String)
@@ -91,6 +95,13 @@ class AppViewModel @Inject constructor(
     }
     override fun retryFailedSync() {
         viewModelScope.launch { repository.retryFailedSync() }
+    }
+    override fun enterGathering(gathering: Gathering) { viewModelScope.launch { repository.enterGathering(gathering) } }
+    override fun leaveGathering() = repository.leaveGathering()
+    override fun refreshCurrentSource() {
+        viewModelScope.launch {
+            try { repository.refreshCurrentSource() } catch (error: Exception) { repository.showMessage(error.message ?: "数据刷新失败，请稍后重试") }
+        }
     }
     override fun refreshKitchen() {
         viewModelScope.launch {

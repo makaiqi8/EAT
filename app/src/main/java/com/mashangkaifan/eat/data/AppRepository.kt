@@ -34,6 +34,7 @@ import com.mashangkaifan.eat.data.orders.OrderSyncProcessor
 import com.mashangkaifan.eat.data.orders.OrderSyncScheduler
 import com.mashangkaifan.eat.data.orders.toApiWrite
 import com.mashangkaifan.eat.data.orders.toDomainRecipe
+import com.mashangkaifan.eat.data.social.Gathering
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -71,8 +73,12 @@ private data class TransientState(
     val searchQuery: String = "",
     val snackbarMessage: String? = null,
     val canManageKitchen: Boolean = false,
+    val canManageOrders: Boolean = false,
+    val isSourceReadOnly: Boolean = false,
     val categories: List<KitchenCategory> = emptyList(),
 )
+
+private data class GatheringSelection(val cacheOwnerId: String, val gathering: Gathering)
 
 private data class ScopedSnapshot(val scope: AccountScope, val snapshot: PersistedSnapshot)
 
@@ -98,8 +104,10 @@ class AppRepository @Inject constructor(
     private var exposedState: StateFlow<AppUiState>? = null
     private val orderStore = OrderLocalStore(database)
     private val json = Json { ignoreUnknownKeys = true }
-    private val scopeFlow = combine(sessionStore.session, preferences.currentKitchenId) { session, kitchenId ->
+    private val activeGathering = MutableStateFlow<GatheringSelection?>(null)
+    private val scopeFlow = combine(sessionStore.session, preferences.currentKitchenId, activeGathering) { session, kitchenId, selection ->
         if (session == null) LegacyDemoScope
+        else if (selection != null && selection.cacheOwnerId == session.userId) AccountScope(session.userId, selection.gathering.kitchenId, selection.gathering.id)
         else AccountScope(session.userId, kitchenId.ifBlank { session.defaultKitchenId })
     }
 
@@ -129,29 +137,49 @@ class AppRepository @Inject constructor(
                 snackbarMessage = ui.snackbarMessage,
                 isLoading = !isSeeded,
                 canManageKitchen = ui.canManageKitchen,
+                canManageOrders = ui.canManageOrders,
+                isSourceReadOnly = ui.isSourceReadOnly,
                 categories = ui.categories,
                 pendingSyncCount = snapshot.pendingSyncCount,
                 failedSyncCount = snapshot.failedSyncCount,
+                gatheringId = scoped.scope.gatheringId,
+                activeGatheringTitle = if (scoped.scope.gatheringId.isBlank()) "" else activeGathering.value?.gathering?.title.orEmpty(),
             )
         }.stateIn(scope, SharingStarted.Eagerly, AppUiState(isLoading = true))
         exposedState = result
         scope.launch { initialize() }
+        scope.launch {
+            sessionStore.session.collect { session ->
+                if (session?.userId != activeGathering.value?.cacheOwnerId) activeGathering.value = null
+            }
+        }
         return result
     }
+
+    private fun observeRecipes(scope: AccountScope): Flow<List<Recipe>> =
+        if (scope.gatheringId.isBlank()) database.recipeDao().observeRecipesWithDetails(scope.ownerId, scope.kitchenId)
+            .map { details -> details.map { it.toRecipe() } }
+        else database.socialDao().observeGatheringRecipes(scope.ownerId, scope.gatheringId)
+            .map { entities -> entities.mapNotNull { entity ->
+                runCatching { json.decodeFromString(com.mashangkaifan.eat.data.orders.ApiRecipe.serializer(), entity.payloadJson).toDomainRecipe() }.getOrNull()
+            } }
+
+    internal suspend fun currentRecipes(scope: AccountScope): List<Recipe> = observeRecipes(scope).first()
+    internal fun readOnly(scope: AccountScope): Boolean = scope.gatheringId.isNotBlank() && activeGathering.value?.gathering?.status == "ENDED"
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun createBusinessFlow(): Flow<ScopedSnapshot> = scopeFlow.flatMapLatest { scope ->
         val ownerId = scope.ownerId
         val kitchenId = scope.kitchenId
         val first = combine(
-            database.recipeDao().observeRecipesWithDetails(ownerId, kitchenId),
-            database.orderDao().observeCart(ownerId, kitchenId),
-            database.orderDao().observeOrdersWithItems(ownerId, kitchenId),
+            observeRecipes(scope),
+            database.orderDao().observeCart(ownerId, kitchenId, scope.gatheringId),
+            database.orderDao().observeOrdersWithItems(ownerId, kitchenId, scope.gatheringId),
             database.mealPlanDao().observePlans(ownerId, kitchenId),
             database.fridgeDao().observeItems(ownerId, kitchenId),
         ) { recipes, cart, orders, plans, fridge ->
             PersistedSnapshot(
-                recipes = recipes.map { it.toRecipe() },
+                recipes = recipes,
                 cart = cart.map { it.toCartItem() },
                 orders = orders.map { it.toOrder() },
                 plans = plans.map { it.toMealPlanEntry() },
@@ -161,8 +189,8 @@ class AppRepository @Inject constructor(
         val second = combine(
             database.messageDao().observeMessages(ownerId, kitchenId),
             database.postDao().observePosts(ownerId, kitchenId),
-            database.syncOperationDao().observePendingCount(ownerId, kitchenId),
-            database.syncOperationDao().observeFailedCount(ownerId, kitchenId),
+            database.syncOperationDao().observePendingCount(ownerId, kitchenId, scope.gatheringId),
+            database.syncOperationDao().observeFailedCount(ownerId, kitchenId, scope.gatheringId),
         ) { messages, posts, pending, failed -> SocialSnapshot(messages, posts, pending, failed) }
         combine(first, second) { snapshot, social ->
             ScopedSnapshot(scope, snapshot.copy(
@@ -182,32 +210,37 @@ class AppRepository @Inject constructor(
     internal suspend fun currentScope(): AccountScope = scopeFlow.first()
 
     internal suspend fun isRequiredForMember(recipeId: String): Boolean {
-        if (transient.value.canManageKitchen) return false
+        if (transient.value.canManageOrders) return false
         val scope = currentScope()
-        return database.recipeDao().getRecipeWithDetails(recipeId, scope.ownerId, scope.kitchenId)?.recipe?.mustOrder == true
+        return currentRecipes(scope).firstOrNull { it.id == recipeId }?.mustOrder == true
     }
 
     internal suspend fun requiredRecipeIdsForMember(): Set<String> {
-        if (transient.value.canManageKitchen) return emptySet()
+        if (transient.value.canManageOrders) return emptySet()
         val scope = currentScope()
-        return database.recipeDao().observeRecipesWithDetails(scope.ownerId, scope.kitchenId).first()
-            .filter { it.recipe.mustOrder && it.recipe.status == "PUBLISHED" }
-            .map { it.recipe.id }.toSet()
+        return currentRecipes(scope).filter { it.mustOrder && it.status == "PUBLISHED" }.map { it.id }.toSet()
     }
+
+    suspend fun enterGathering(gathering: Gathering) {
+        val current = currentScope()
+        if (current.ownerId != LegacyDemoScope.ownerId) activeGathering.value = GatheringSelection(current.ownerId, gathering)
+    }
+    fun leaveGathering() { activeGathering.value = null }
 
     suspend fun submitOrder(): Boolean {
         val scope = currentScope()
+        if (readOnly(scope)) { showMessage("聚会已结束，历史订单只读"); return false }
         if (kitchenApi == null || scope.ownerId == LegacyDemoScope.ownerId) return submitLocalOrder(scope)
         sessionStore.current() ?: return false
-        if (database.syncOperationDao().nextPending(scope.ownerId, scope.kitchenId) != null) {
+        if (database.syncOperationDao().nextPending(scope.ownerId, scope.kitchenId, scope.gatheringId) != null) {
             showMessage("已有待同步批次，请同步后再提交")
             return false
         }
-        if (database.syncOperationDao().nextFailed(scope.ownerId, scope.kitchenId) != null) {
+        if (database.syncOperationDao().nextFailed(scope.ownerId, scope.kitchenId, scope.gatheringId) != null) {
             showMessage("请先重试同步失败的批次")
             return false
         }
-        val cart = database.orderDao().observeCart(scope.ownerId, scope.kitchenId).first()
+        val cart = database.orderDao().observeCart(scope.ownerId, scope.kitchenId, scope.gatheringId).first()
         if (cart.isEmpty()) return false
         val now = System.currentTimeMillis()
         val clientOpId = UUID.randomUUID().toString()
@@ -223,6 +256,7 @@ class AppRepository @Inject constructor(
             attempts = 0,
             createdAt = now,
             updatedAt = now,
+            gatheringId = scope.gatheringId,
         )
         database.withTransaction { database.syncOperationDao().upsert(operation) }
         syncScheduler?.enqueue(scope)
@@ -232,7 +266,7 @@ class AppRepository @Inject constructor(
 
     suspend fun retryFailedSync(): Boolean {
         val scope = currentScope()
-        val count = database.syncOperationDao().requeueFailed(scope.ownerId, scope.kitchenId, System.currentTimeMillis())
+        val count = database.syncOperationDao().requeueFailed(scope.ownerId, scope.kitchenId, System.currentTimeMillis(), scope.gatheringId)
         if (count == 0) return false
         syncScheduler?.enqueue(scope)
         showMessage("失败批次已重新加入同步队列")
@@ -247,7 +281,7 @@ class AppRepository @Inject constructor(
     }
 
     private suspend fun submitLocalOrder(scope: AccountScope): Boolean = database.withTransaction {
-        val cart = database.orderDao().observeCart(scope.ownerId, scope.kitchenId).first()
+        val cart = database.orderDao().observeCart(scope.ownerId, scope.kitchenId, scope.gatheringId).first()
         if (cart.isEmpty()) return@withTransaction false
         val recipes = database.recipeDao().observeRecipesWithDetails(scope.ownerId, scope.kitchenId).first().map { it.toRecipe() }
         val nextNumber = 1001 + database.orderDao().countOrders(scope.ownerId, scope.kitchenId)
@@ -298,15 +332,39 @@ class AppRepository @Inject constructor(
         transient.update {
             it.copy(
                 canManageKitchen = canManage,
+                canManageOrders = canManage,
+                isSourceReadOnly = false,
                 categories = categories.items.map { category -> KitchenCategory(category.id, category.name, category.position) },
             )
         }
     }
 
+    suspend fun refreshCurrentSource() {
+        val scope = currentScope()
+        if (scope.gatheringId.isBlank()) { refreshKitchen(); return }
+        val api = kitchenApi ?: return
+        val session = sessionStore.current() ?: return
+        val selection = activeGathering.value ?: return
+        val recipes = api.gatheringRecipes(session.token, scope.gatheringId)
+        val orders = api.gatheringOrders(session.token, scope.gatheringId)
+        database.withTransaction {
+            database.socialDao().replaceGatheringRecipes(scope.ownerId, scope.gatheringId, recipes.items.map { recipe ->
+                com.mashangkaifan.eat.data.local.GatheringRecipeEntity(scope.ownerId, scope.gatheringId, recipe.id,
+                    json.encodeToString(com.mashangkaifan.eat.data.orders.ApiRecipe.serializer(), recipe))
+            })
+            ensureRequiredCart(scope, recipes.items.filter { it.mustOrder && it.status == "PUBLISHED" }.map { it.id })
+            orderStore.replaceOrders(scope, orders.items)
+        }
+        val canManage = selection.gathering.hostId == scope.ownerId
+        val categories = recipes.items.map { it.category.ifBlank { "未分类" } }.distinct().mapIndexed { index, name -> KitchenCategory("gathering-$index", name, index) }
+        transient.update { it.copy(canManageKitchen=false, canManageOrders=canManage,
+            isSourceReadOnly=selection.gathering.status == "ENDED", categories=categories) }
+    }
+
     private suspend fun ensureRequiredCart(scope: AccountScope, recipeIds: List<String>) {
         recipeIds.forEach { recipeId ->
-            if (database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId) == null) {
-                database.orderDao().upsertCartItem(CartItemEntity(scope.ownerId, scope.kitchenId, recipeId, 1))
+            if (database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, recipeId, scope.gatheringId) == null) {
+                database.orderDao().upsertCartItem(CartItemEntity(scope.ownerId, scope.kitchenId, recipeId, 1, scope.gatheringId))
             }
         }
     }
@@ -315,7 +373,7 @@ class AppRepository @Inject constructor(
         val api = kitchenApi ?: return
         val scope = currentScope()
         val session = sessionStore.current() ?: return
-        val orders = api.orders(session.token, scope.kitchenId)
+        val orders = if (scope.gatheringId.isBlank()) api.orders(session.token, scope.kitchenId) else api.gatheringOrders(session.token, scope.gatheringId)
         database.withTransaction { orderStore.replaceOrders(scope, orders.items) }
     }
 
@@ -433,10 +491,11 @@ class AppRepository @Inject constructor(
     }
 
     suspend fun updateOrderStatus(orderId: String, status: String) {
+        val scope = currentScope()
         val api = kitchenApi ?: return
         val session = sessionStore.current() ?: return
         val response = api.updateOrderStatus(session.token, orderId, ApiStatusWrite(status))
-        database.withTransaction { orderStore.replaceOrder(currentScope(), response) }
+        database.withTransaction { orderStore.replaceOrder(scope, response) }
         showMessage("订单状态已更新")
     }
 
@@ -445,48 +504,53 @@ class AppRepository @Inject constructor(
         val api = kitchenApi ?: return
         val scope = currentScope()
         val session = sessionStore.current() ?: return
-        val response = api.bulkUpdateOrders(session.token, scope.kitchenId, ApiOrderBulkWrite(orderIds, status))
+        val response = if (scope.gatheringId.isBlank()) api.bulkUpdateOrders(session.token, scope.kitchenId, ApiOrderBulkWrite(orderIds, status)) else api.bulkGatheringOrders(session.token, scope.gatheringId, ApiOrderBulkWrite(orderIds, status))
         database.withTransaction { orderStore.replaceOrders(scope, response.items) }
         showMessage("订单批量操作已完成")
     }
 
     suspend fun toggleOrderItemCancelled(itemId: String) {
+        val scope = currentScope()
         val api = kitchenApi ?: return
         val session = sessionStore.current() ?: return
         val current = exposedState?.value?.orders?.flatMap { it.items }?.firstOrNull { it.id == itemId }
         val response = api.cancelItem(session.token, itemId, ApiCancellationWrite(cancelled = current?.status != "CANCELLED"))
-        database.withTransaction { orderStore.replaceOrder(currentScope(), response) }
+        database.withTransaction { orderStore.replaceOrder(scope, response) }
         showMessage("订单明细已更新")
     }
 
     suspend fun updateOrderItemQuantity(itemId: String, quantity: Int) {
         if (quantity !in 1..9999) return
+        val scope = currentScope()
         val api = kitchenApi ?: return
         val session = sessionStore.current() ?: return
         val response = api.updateOrderItemQuantity(session.token, itemId, ApiQuantityWrite(quantity))
-        database.withTransaction { orderStore.replaceOrder(currentScope(), response) }
+        database.withTransaction { orderStore.replaceOrder(scope, response) }
         showMessage("明细数量已更新")
     }
 
     suspend fun deleteOrderItem(itemId: String) {
+        val scope = currentScope()
         val api = kitchenApi ?: return
         val session = sessionStore.current() ?: return
         val response = api.deleteOrderItem(session.token, itemId)
-        database.withTransaction { orderStore.replaceOrder(currentScope(), response) }
+        database.withTransaction { orderStore.replaceOrder(scope, response) }
         showMessage("订单明细已删除")
     }
 
     suspend fun repeatOrder(orderId: String) {
         val scope = currentScope()
-        val order = database.orderDao().observeOrdersWithItems(scope.ownerId, scope.kitchenId).first()
+        if (readOnly(scope)) { showMessage("聚会已结束，历史订单只读"); return }
+        val order = database.orderDao().observeOrdersWithItems(scope.ownerId, scope.kitchenId, scope.gatheringId).first()
             .firstOrNull { it.order.id == orderId } ?: return
         order.items.forEach { item ->
-            val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, item.recipeId)
+            val existing = database.orderDao().getCartItem(scope.ownerId, scope.kitchenId, item.recipeId, scope.gatheringId)
             database.orderDao().upsertCartItem(CartItemEntity(
                 ownerId = scope.ownerId,
                 kitchenId = scope.kitchenId,
                 recipeId = item.recipeId,
                 quantity = (existing?.quantity ?: 0) + item.quantity,
+                gatheringId = scope.gatheringId,
             ))
         }
         showMessage("已按原批次加入菜篮")

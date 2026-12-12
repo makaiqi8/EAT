@@ -55,7 +55,7 @@ fun RecipeDetailScreen(recipeId: String, state: AppUiState, actions: AppActions,
                         InfoChip("${recipe.servings} 人份")
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("分类：${recipe.category}　公开范围：${if (recipe.visibility == "KITCHEN") "仅厨房" else "仅自己"}", color = MutedInk)
+                    Text("分类：${recipe.category}　公开范围：${when (recipe.visibility) { "KITCHEN" -> "仅厨房"; "GATHERING" -> "仅聚会"; else -> "仅自己" }}", color = MutedInk)
                     Text("状态：${if (recipe.status == "PUBLISHED") "正常上架" else "下架／隐藏"}　已完成订单销量：${recipe.sales} 份", color = MutedInk)
                     if (recipe.mustOrder) Text("必点菜：普通成员不可移除", color = MaterialTheme.colorScheme.primary)
                     if (recipe.tags.isNotEmpty()) {

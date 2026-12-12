@@ -80,5 +80,7 @@ fun ApiOrder.toDomainBatches(): List<Order> = batches.map { batch ->
         createdAt = batch.created,
         status = status,
         ownerId = ownerId,
+        gatheringId = gatheringId,
+        ownerDisplayName = ownerDisplayName,
     )
 }

@@ -68,6 +68,8 @@ data class Order(
     val batchNumber: Int = 1,
     val pickupCode: String = id,
     val ownerId: String = "",
+    val gatheringId: String = "",
+    val ownerDisplayName: String = "",
 ) {
     val itemCount: Int get() = items.sumOf { it.quantity }
 }
@@ -122,6 +124,10 @@ data class AppUiState(
     val categories: List<KitchenCategory> = emptyList(),
     val pendingSyncCount: Int = 0,
     val failedSyncCount: Int = 0,
+    val gatheringId: String = "",
+    val activeGatheringTitle: String = "",
+    val canManageOrders: Boolean = false,
+    val isSourceReadOnly: Boolean = false,
 ) {
     val cartCount: Int get() = cart.sumOf { it.quantity }
     val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->

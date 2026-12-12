@@ -124,6 +124,7 @@ fun AddRecipeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = visibility == "PRIVATE", onClick = { visibility = "PRIVATE" }, label = { Text("仅自己") })
                     FilterChip(selected = visibility == "KITCHEN", onClick = { visibility = "KITCHEN" }, label = { Text("仅厨房") })
+                    FilterChip(selected = visibility == "GATHERING", onClick = { visibility = "GATHERING" }, label = { Text("仅聚会") })
                 }
             }
             item { OutlinedTextField(tags, { tags = it }, Modifier.fillMaxWidth(), label = { Text("标签（用、分隔）") }, singleLine = true) }

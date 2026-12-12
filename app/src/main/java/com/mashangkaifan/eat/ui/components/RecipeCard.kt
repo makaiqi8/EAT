@@ -28,6 +28,7 @@ fun RecipeCard(
     onQuantityChange: (Int) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    actionsEnabled: Boolean = true,
 ) {
     JellyTile(modifier = modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -56,7 +57,8 @@ fun RecipeCard(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(recipe.difficulty, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    if (recipe.status == "PUBLISHED") QuantityStepper(recipe.id, quantity, onQuantityChange)
+                    if (recipe.status == "PUBLISHED" && actionsEnabled) QuantityStepper(recipe.id, quantity, onQuantityChange)
+                    else if (!actionsEnabled) Text("历史只读", style=MaterialTheme.typography.labelMedium, color=MutedInk)
                 }
             }
         }

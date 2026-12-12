@@ -28,6 +28,12 @@ class PocketBaseServer:
         self.base = Path(self._temp.name)
         self.data_dir = self.base / "pb_data"
         self.hooks_dir = self.base / "hooks"
+        self.no_browser_dir = self.base / "no-browser"
+        self.no_browser_dir.mkdir()
+        for name in ("xdg-open", "sensible-browser", "www-browser", "x-www-browser", "wslview"):
+            executable = self.no_browser_dir / name
+            executable.write_text("#!/bin/sh" + chr(10) + "exit 0" + chr(10), encoding="utf-8")
+            executable.chmod(0o755)
         if HOOKS.exists():
             shutil.copytree(HOOKS, self.hooks_dir)
         else:
@@ -48,6 +54,7 @@ class PocketBaseServer:
         self.log_file = (self.base / "server.log").open("wb")
         env = os.environ.copy()
         env.update({"HOME": str(self.base / "home"), "XDG_CACHE_HOME": str(self.base / "cache"),
+                    "BROWSER": "/bin/true", "PATH": f"{self.no_browser_dir}:{os.environ.get('PATH', '')}",
                     "EAT_TEST_FAIL_DEFAULT_KITCHEN": "1" if fail_default_kitchen else "0"})
         args = [str(BINARY), "serve", f"--http=127.0.0.1:{self.port}",
                 f"--dir={self.data_dir}", f"--hooksDir={self.hooks_dir}", "--hooksWatch=false",
