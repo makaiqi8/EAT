@@ -288,3 +288,39 @@
 - 草稿 PR `#10` 的 CI `48971999518`：成功，Dependency review 成功。
 - 草稿 PR `#10` 的 CodeQL `48971999498`：成功。
 - 四个运行均绑定完整提交 `73b0057ade65a94b7ae1fec15e6ea881a9eb0289`；PR 未合并。后续仅文档的 `[skip ci]` 提交不新增业务验证。
+
+## SL-003 剩余功能一次性补齐（2026-12-12）
+
+### 实现范围
+
+- 代码提交：`dcbf137f71abe5cfe580034aa82bda5ddf83bf90`；仍使用 `feat/sl-003`，未合并 `main`。
+- 完整菜谱新增／编辑／详情：封面 URL、名称、描述、分类、星级、状态、公开范围（仅自己／仅厨房）、标签、食材用量、步骤、多规格、烹饪信息、营养成分和必点标记。
+- 菜谱管理支持排序、上下架、软删除、批量操作和已完成订单销量；普通成员只读正常上架内容，管理写操作由服务端复核。
+- 必点菜自动加入菜篮，普通成员不可移除；服务端对缺必点菜的普通成员批次返回冲突，管理员可调整。
+- 订单明细支持数量调整、退菜／恢复和删除；订单支持时间／用户排序、状态与“我下单的”筛选，以及批量完成、取消、取消出餐和软删除。回收站恢复页面属于后续切片。
+- 离线失败批次在菜篮中用同一 `clientOpId` 重试；待同步／失败时禁止重复提交，同步期间新增的数量在成功后保留。
+- Room 升级 schema 6；PocketBase 新增对应字段迁移。没有引入价格、库存、支付、会员、广告或商业化额度。
+
+### 本地验证
+
+- `bash scripts/backend-test.sh`：21/21 通过，新增完整字段与越权写、排序／批量管理、必点菜、明细数量与删除、订单批量操作和销量验证。
+- `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease`：BUILD SUCCESSFUL；Android 49/49，0 失败、0 错误、0 跳过。
+- 新增测试覆盖 Room 5→6、完整字段保存与编辑、必点菜、订单明细与批量操作、失败重试、防重复提交、同步期间新增数量保留，以及 5 项 Compose 页面行为。
+- Debug 与 Release Lint 均为 0 错误、21 条版本提示。
+- Debug APK SHA-256：`4eb2a3ebd67b3200e6f39b9fa80c6de1903126924b6a4bf4caf61818ff97af7e`。
+- Release AAB SHA-256：`0b87472f4c13a59564f2f81ed876b2e25fe366d86d872f469426f94e5cd3c80e`；仍不是生产签名商店包。
+- `python3 scripts/verify_public_source.py`、`git diff --check` 均通过。
+
+### 保留边界
+
+- 未连接设备，未执行真实安装启动、视觉检查、进程强制停止／重启、硬件 Keystore、真实 WorkManager 调度或网络退避。
+- 联系人、聚会、公开发现、回收站恢复页面和生产发布属于后续切片；本地后端不等于云部署。
+- 可选 `tools/scrcpy-mcp` 的 70 条 Dependabot 告警仍未解决。
+
+### GitHub Checks
+
+- push CI `48978923358`：成功。
+- push CodeQL `48978923412`：成功。
+- 草稿 PR `#10` 的 CI `48978928217`：成功，Dependency review 成功。
+- 草稿 PR `#10` 的 CodeQL `48978928225`：成功。
+- 四个运行均绑定代码提交 `dcbf137f71abe5cfe580034aa82bda5ddf83bf90`；PR 未合并。后续仅文档的 `[skip ci]` 提交不新增业务验证。
