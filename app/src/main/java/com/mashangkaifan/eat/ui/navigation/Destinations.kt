@@ -3,12 +3,13 @@ package com.mashangkaifan.eat.ui.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-@Serializable
-sealed interface AppDestination : NavKey {
+@Serializable sealed interface AppDestination : NavKey {
     @Serializable data object Home : AppDestination
     @Serializable data object Orders : AppDestination
     @Serializable data object Discover : AppDestination
-    @Serializable data object Messages : AppDestination
+    @Serializable data object Contacts : AppDestination
+    @Serializable data object Gatherings : AppDestination
+    @Serializable data class GatheringDetail(val gatheringId: String) : AppDestination
     @Serializable data object Profile : AppDestination
     @Serializable data class RecipeDetail(val recipeId: String) : AppDestination
     @Serializable data object AddRecipe : AppDestination
