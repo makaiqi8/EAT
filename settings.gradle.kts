@@ -1,6 +1,12 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "com.google.devtools.ksp") {
+                useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:${requested.version}")
+            }
+        }
+    }
     repositories {
-        maven("https://repo1.maven.org/maven2")
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -9,7 +15,6 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        maven("https://repo1.maven.org/maven2")
         google()
         mavenCentral()
     }
