@@ -56,7 +56,7 @@ suspend fun AppRepository.clearCart() {
     if (readOnly(scope)) { showMessage("聚会已结束，历史订单只读"); return }
     val required = requiredRecipeIdsForMember()
     database.orderDao().observeCart(scope.ownerId, scope.kitchenId, scope.gatheringId).first().forEach { item ->
-        if (item.recipeId !in required) database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, item.recipeId)
+        if (item.recipeId !in required) database.orderDao().deleteCartItem(scope.ownerId, scope.kitchenId, item.recipeId, scope.gatheringId)
     }
 }
 

@@ -50,6 +50,8 @@ class GatheringOrderRepositoryTest {
         assertTrue(repository.submitOrder()); repository.drainSyncQueue()
         assertEquals(1, api.gatheringSubmitCount); assertEquals(0, api.submitCount)
         assertTrue(database.orderDao().observeCart("user-a", "kitchen-a", "g1").first().isEmpty())
+        repository.addToCart(id); repository.clearCart()
+        assertTrue(database.orderDao().observeCart("user-a", "kitchen-a", "g1").first().isEmpty())
         repository.leaveGathering()
         assertEquals(1, database.orderDao().observeCart("user-a", "kitchen-a").first().size)
     }
