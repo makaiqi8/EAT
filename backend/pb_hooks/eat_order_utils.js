@@ -39,10 +39,14 @@ function serializeOrder(app, order) {
       })),
     });
   }
+  let ownerDisplayName = "";
+  try { ownerDisplayName = app.findRecordById("users", order.getString("ownerId")).getString("name"); } catch (_) {}
   return {
     id: order.id,
     kitchenId: order.getString("kitchenId"),
+    gatheringId: order.getString("gatheringId"),
     ownerId: order.getString("ownerId"),
+    ownerDisplayName,
     pickupCode: order.getInt("pickupCode"),
     status: order.getString("status"),
     created: order.getString("created"),
@@ -68,7 +72,7 @@ function assertRequiredRecipes(app, kitchenId, ownerId, role, inputItems) {
   const required = app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && status = 'PUBLISHED' && mustOrder = true && deletedAt = ''", "", 0, 0, { kitchenId });
   if (!required.length) return;
   const included = new Set(inputItems.map((item) => item && item.recipeId).filter(Boolean));
-  const orders = app.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''", "", 0, 0, { kitchenId, ownerId });
+  const orders = app.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = '' && ownerId = {:ownerId} && deletedAt = ''", "", 0, 0, { kitchenId, ownerId });
   for (const order of orders) {
     const batches = app.findRecordsByFilter("order_batches", "orderId = {:orderId}", "", 0, 0, { orderId: order.id });
     for (const batch of batches) {
@@ -79,8 +83,23 @@ function assertRequiredRecipes(app, kitchenId, ownerId, role, inputItems) {
   if (required.some((recipe) => !included.has(recipe.id))) throw new Error("required recipes");
 }
 
+function canManageOrder(app, userId, order) {
+  const gatheringId = order.getString("gatheringId");
+  if (!gatheringId) return isManager(role(app, userId, order.getString("kitchenId")));
+  try {
+    const gathering = app.findRecordById("gatherings", gatheringId);
+    return gathering.getString("hostId") === userId;
+  } catch (_) { return false; }
+}
+function assertOrderWritable(app, order) {
+  const gatheringId = order.getString("gatheringId");
+  if (!gatheringId) return;
+  const gathering = app.findRecordById("gatherings", gatheringId);
+  if (gathering.getString("status") !== "ACTIVE") throw new Error("gathering read only");
+}
+
 function validClientOpId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(value);
 }
 
-module.exports = { notFound, badRequest, conflict, role, isManager, serializeOrder, validClientOpId, synchronizeOrderStatus, assertRequiredRecipes };
+module.exports = { notFound, badRequest, conflict, role, isManager, serializeOrder, validClientOpId, synchronizeOrderStatus, assertRequiredRecipes, canManageOrder, assertOrderWritable };

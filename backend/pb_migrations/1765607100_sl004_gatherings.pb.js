@@ -38,7 +38,32 @@ migrate((app) => {
   members.addIndex("idx_gathering_member_unique", true, "gatheringId, userId", "");
   members.addIndex("idx_gathering_member_user", false, "userId, status", "");
   app.save(members);
+
+  const recipes = app.findCollectionByNameOrId("recipes");
+  recipes.fields.getByName("visibility").values = ["PRIVATE", "KITCHEN", "GATHERING"];
+  app.save(recipes);
+  const orders = app.findCollectionByNameOrId("orders");
+  orders.fields.add(new Field({ name: "gatheringId", type: "relation", collectionId: gatherings.id, maxSelect: 1 }));
+  orders.addIndex("idx_orders_gathering_owner", false, "gatheringId, ownerId", "");
+  orders.addIndex("idx_orders_source_pickup", true, "kitchenId, gatheringId, pickupCode", "");
+  app.save(orders);
+  const batches = app.findCollectionByNameOrId("order_batches");
+  batches.fields.add(new Field({ name: "gatheringId", type: "relation", collectionId: gatherings.id, maxSelect: 1 }));
+  batches.addIndex("idx_order_batches_gathering_owner", false, "gatheringId, ownerId", "");
+  app.save(batches);
 }, (app) => {
+  const orders = app.findCollectionByNameOrId("orders");
+  orders.removeIndex("idx_orders_gathering_owner");
+  orders.removeIndex("idx_orders_source_pickup");
+  orders.fields.removeByName("gatheringId");
+  app.save(orders);
+  const batches = app.findCollectionByNameOrId("order_batches");
+  batches.removeIndex("idx_order_batches_gathering_owner");
+  batches.fields.removeByName("gatheringId");
+  app.save(batches);
+  const recipes = app.findCollectionByNameOrId("recipes");
+  recipes.fields.getByName("visibility").values = ["PRIVATE", "KITCHEN"];
+  app.save(recipes);
   for (const name of ["gathering_members", "gatherings"]) {
     try { app.delete(app.findCollectionByNameOrId(name)); } catch (_) {}
   }

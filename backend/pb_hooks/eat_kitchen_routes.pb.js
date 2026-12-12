@@ -93,7 +93,7 @@ routerAdd("GET", "/api/eat/recipes/{recipeId}", (e) => {
   }
   const role = auth.kitchenRole(e.app, e.auth.id, recipe.getString("kitchenId"));
   const manager = role === "OWNER" || role === "ADMIN";
-  if (!role || recipe.getString("deletedAt") || (!manager && recipe.getString("status") !== "PUBLISHED")) {
+  if (!role || recipe.getString("deletedAt") || (!manager && (recipe.getString("status") !== "PUBLISHED" || recipe.getString("visibility") === "GATHERING"))) {
     return e.json(404, { status: 404, message: "请求的内容不存在或无权访问。", data: {} });
   }
   return e.json(200, recipeUtils.serializeRecipe(e.app, recipe));

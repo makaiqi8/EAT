@@ -54,6 +54,23 @@ function serializeGathering(app, gathering, viewerId) {
     members,
   };
 }
+function assertRequiredRecipes(app, gathering, userId, roleValue, inputItems) {
+  if (roleValue === "HOST") return;
+  const kitchenId = gathering.getString("kitchenId");
+  const required = app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && status = 'PUBLISHED' && visibility = 'GATHERING' && mustOrder = true && deletedAt = ''", "", 0, 0, { kitchenId });
+  if (!required.length) return;
+  const included = new Set(inputItems.map((item) => item && item.recipeId).filter(Boolean));
+  const orders = app.findRecordsByFilter("orders", "gatheringId = {:gatheringId} && ownerId = {:ownerId} && deletedAt = ''", "", 0, 0, { gatheringId: gathering.id, ownerId: userId });
+  for (const order of orders) {
+    const batches = app.findRecordsByFilter("order_batches", "orderId = {:orderId}", "", 0, 0, { orderId: order.id });
+    for (const batch of batches) {
+      const items = app.findRecordsByFilter("order_items", "batchId = {:batchId} && status = 'ACTIVE'", "", 0, 0, { batchId: batch.id });
+      for (const item of items) included.add(item.getString("recipeId"));
+    }
+  }
+  if (required.some((recipe) => !included.has(recipe.id))) throw new Error("required recipes");
+}
+
 function newInviteCode(app) {
   for (let attempt = 0; attempt < 12; attempt++) {
     const code = $security.randomStringWithAlphabet(12, ALPHABET);
@@ -61,4 +78,4 @@ function newInviteCode(app) {
   }
   throw new Error("gathering invite collision budget exhausted");
 }
-module.exports = { error, findGathering, memberRecord, memberRole, canView, serializeGathering, newInviteCode };
+module.exports = { error, findGathering, memberRecord, memberRole, canView, serializeGathering, newInviteCode, assertRequiredRecipes };

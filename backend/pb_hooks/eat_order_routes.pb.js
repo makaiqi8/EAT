@@ -86,7 +86,7 @@ routerAdd("GET", "/api/eat/kitchens/{kitchenId}/orders", (e) => {
   const role = utils.role(e.app, e.auth.id, kitchenId);
   if (!role) return utils.notFound(e);
   const manager = utils.isManager(role);
-  const filter = manager ? "kitchenId = {:kitchenId} && deletedAt = ''" : "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''";
+  const filter = manager ? "kitchenId = {:kitchenId} && gatheringId = '' && deletedAt = ''" : "kitchenId = {:kitchenId} && gatheringId = '' && ownerId = {:ownerId} && deletedAt = ''";
   const records = e.app.findRecordsByFilter("orders", filter, "-created", 0, 0, { kitchenId, ownerId: e.auth.id });
   return e.json(200, { items: records.map((order) => utils.serializeOrder(e.app, order)) });
 });
@@ -105,7 +105,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
   try {
     const duplicate = e.app.findFirstRecordByFilter("order_batches", "clientOpId = {:clientOpId}", { clientOpId });
     if (duplicate) {
-      if (duplicate.getString("ownerId") !== e.auth.id || duplicate.getString("kitchenId") !== kitchenId) return utils.conflict(e, "幂等标识已被其他订单使用。");
+      if (duplicate.getString("ownerId") !== e.auth.id || duplicate.getString("kitchenId") !== kitchenId || duplicate.getString("gatheringId")) return utils.conflict(e, "幂等标识已被其他订单使用。");
       const order = e.app.findRecordById("orders", duplicate.getString("orderId"));
       return e.json(200, utils.serializeOrder(e.app, order));
     }
@@ -135,7 +135,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
       }
 
       let order;
-      const existing = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''", "-created", 1, 0, { kitchenId, ownerId: e.auth.id });
+      const existing = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = '' && ownerId = {:ownerId} && deletedAt = ''", "-created", 1, 0, { kitchenId, ownerId: e.auth.id });
       if (existing.length) {
         order = existing[0];
         if (order.getString("status") === "CANCELLED") throw new Error("cancelled order");
@@ -144,9 +144,10 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
           txApp.save(order);
         }
       } else {
-        const latest = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId}", "-pickupCode", 1, 0, { kitchenId });
+        const latest = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = ''", "-pickupCode", 1, 0, { kitchenId });
         order = new Record(txApp.findCollectionByNameOrId("orders"));
         order.set("kitchenId", kitchenId);
+        order.set("gatheringId", "");
         order.set("ownerId", e.auth.id);
         order.set("pickupCode", latest.length ? latest[0].getInt("pickupCode") + 1 : 1000);
         order.set("status", "PENDING");
@@ -157,6 +158,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
       const batch = new Record(txApp.findCollectionByNameOrId("order_batches"));
       batch.set("orderId", order.id);
       batch.set("kitchenId", kitchenId);
+      batch.set("gatheringId", "");
       batch.set("ownerId", e.auth.id);
       batch.set("clientOpId", clientOpId);
       batch.set("batchNumber", previous.length + 1);
@@ -197,9 +199,10 @@ routerAdd("POST", "/api/eat/orders/{orderId}/status", (e) => {
   } catch (_) {
     return utils.notFound(e);
   }
-  if (!utils.isManager(utils.role(e.app, e.auth.id, order.getString("kitchenId")))) return utils.notFound(e);
+  if (order.getString("deletedAt") || !utils.canManageOrder(e.app, e.auth.id, order)) return utils.notFound(e);
   const body = e.requestInfo().body || {};
   if (!["PENDING", "ACCEPTED", "COMPLETED", "CANCELLED"].includes(body.status)) return utils.badRequest(e, "订单状态无效。");
+  try { utils.assertOrderWritable(e.app, order); } catch (_) { return utils.conflict(e, "聚会已结束，历史订单只读。"); }
   order.set("status", body.status);
   e.app.save(order);
   return e.json(200, utils.serializeOrder(e.app, order));
@@ -218,7 +221,8 @@ routerAdd("POST", "/api/eat/order-items/{itemId}/cancellation", (e) => {
   } catch (_) {
     return utils.notFound(e);
   }
-  if (!utils.isManager(utils.role(e.app, e.auth.id, order.getString("kitchenId")))) return utils.notFound(e);
+  if (order.getString("deletedAt") || !utils.canManageOrder(e.app, e.auth.id, order)) return utils.notFound(e);
+  try { utils.assertOrderWritable(e.app, order); } catch (_) { return utils.conflict(e, "聚会已结束，历史订单只读。"); }
   const body = e.requestInfo().body || {};
   const cancelled = body.cancelled === true;
   let result;
