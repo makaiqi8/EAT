@@ -3,29 +3,31 @@
 （截至 2026-12-12）
 
 ## 一、当前进展
-- EAT 已开源至 `https://github.com/makaiqi8/EAT`，`main` 保持 SL-002 基线提交 `9f6433239b6432541c4f38dd27c1a0c35d017bca`；CI/CD 与测试修复仅在 `ci/android-devops`，草稿 PR `#1` 未合并。
-- 最新代码提交 `12529b4` 的 push CI 与 CodeQL 均成功：CI run `48943556208`、CodeQL run `48943556139`；PR 的 Android 与 CodeQL 也成功；Dependency graph 与 Dependabot 安全功能已在仓库设置中启用，最新文档提交正在重跑完整检查。
-- 本地最终验证：后端 13/13、Android 30/30 通过；Debug APK、Release AAB、Debug／Release Lint 成功，均 0 错误、16 条依赖版本提示。后端回环代理导致的 502 已修复并连续三轮通过，StateFlow 测试竞态已修复并强制三轮通过。
-- 已加入 CI、CodeQL、Dependabot、CODEOWNERS、公开源码检查和人工签名 Draft Release；临时合成证书的 APK／AAB 签名验证通过，证书已删除，未配置生产上传密钥。
-- Secret Protection 已启用，Push protection 为 `On`。Dependency graph、Dependabot alerts 和 security updates 均已现场核验为 `On`。
+- SL-003 主实施块已完成本地验证：后端 18/18、Android 32/32 测试通过，Debug APK、Release AAB 与 Debug／Release Lint 成功，均 0 错误、16 条依赖版本提示；未继续拆成多个子切片。
+- PocketBase 已加入菜谱分类、主单、订单批次和明细快照；支持连续加菜、`clientOpId` 幂等、事务回滚、创建者／管理员与成员权限、状态映射、退菜恢复、分类换向及非空删除保护，业务写接口使用原生独立限流桶。
+- Android 已接入 Retrofit 数据层、Room 3→4 迁移和订单批次页面；提交后清篮、刷新去重、角色管理入口、接单／出餐／取消出餐／取消订单及退菜恢复均保留在数据层和服务端校验之下。
+- CI/CD 基线提交 `ed4cd48` 的 push／PR CI 和 CodeQL 已全部通过；Dependency graph、Dependabot alerts 和 security updates 已启用，Secret Protection 与 Push protection 已启用。
+- 当前工作分支为 `feat/sl-003`，基于 `ci/android-devops`；`main` 仍为 SL-002 基线 `9f64332`，未合并任何 CI/CD 或 SL-003 新工作。
 
 ## 二、下一步
-- 第一件事：重跑并确认 PR `#1` 的 Dependency review 及 push／PR 的 CI 与 CodeQL 全部通过后，再开始 SL-003；不再要求用户手动启用 Dependency graph。
-- SL-003 按用户要求采用一个主实施块，减少继续细分为多个子切片，只保留必要计划、权限／事务测试和整体验证节点；从 `ci/android-devops` 另开 `feat/sl-003`，不合并 `main`。
-- 签名发布须在受保护 `release` Environment 配置上传密钥后才可手动运行；不自动上传 Google Play，不使用临时证书冒充生产证书。
+- 第一件事：推送 `feat/sl-003` 并等待 push／PR CI 与 CodeQL，处理任何新回归；随后按同一主实施块思路补齐 SL-003 剩余页面与离线边界，不继续细分为多个子切片。
+- 分类管理完整页面、菜谱详情完整字段和 WorkManager 唯一离线队列尚未实现；不得把当前远端订单功能称为完整离线同步或 SL-003 全部页面完成。
+- 若推进到真机验收，先暂停并获得用户明确授权和设备连接，验证真实进程重启、硬件 Keystore、双账号订单隔离、批次交互与视觉布局。
+- 生产签名发布仍需配置受保护 `release` Environment 和上传密钥；不自动上传 Google Play。
 
 ## 三、验证缺口
-- Dependency graph 已启用，但最新提交的 GitHub Checks 尚待完成；未确认全绿前不得开始 SL-003。
-- 未执行真实 GitHub 签名 Draft Release、生产上传证书验证或 Play 上传；`release` Secrets 未配置。
-- 未连接安卓设备，未做真实进程重启、硬件 Keystore、屏幕视觉检查或真机交互；本地 JVM 与 GitHub Checks 不能替代设备验收。
-- SL-003 厨房、菜谱、分类与核心订单批次尚未开始；多厨房创建／加入、共享订单批次、聚会、联系人、离线同步和云部署仍未完成。
+- 最新 SL-003 提交尚未完成 GitHub Checks；本地通过不能替代远端 CI／PR 审核。
+- 未连接安卓设备，未做真实进程重启、硬件 Keystore、屏幕视觉检查或真机交互；本地 JVM 与后端集成测试不能替代设备验收。
+- 未实现完整分类管理页和 WorkManager 离线队列；远端菜谱目前增量 upsert，未声明完整离线冲突解决。
+- 未配置生产上传密钥，未执行真实 GitHub 签名 Draft Release 或 Play 上传。
+- 可选 `tools/scrcpy-mcp` 仍有 70 条 Dependabot 告警（2 critical、20 high、42 moderate、6 low），修复 PR 未合并；未把告警称为已解决。
 
 ## 四、下次会话开始需补读
-- `docs/CI_CD.md`
-- `docs/plans/SL-002B-ci-cd.md`
-- `docs/VALIDATION.md`
-- `.github/workflows/ci.yml`
-- `.github/workflows/codeql.yml`
-- `.github/workflows/release.yml`
-- `app/src/test/java/com/mashangkaifan/eat/data/AccountIsolationTest.kt`
-- `backend/tests/test_slice_a.py`
+- `docs/plans/SL-003-kitchen-orders.md`
+- `backend/pb_hooks/eat_order_routes.pb.js`
+- `backend/pb_migrations/1765591200_slice_c_orders.pb.js`
+- `backend/tests/test_slice_c_orders.py`
+- `app/src/main/java/com/mashangkaifan/eat/data/orders/KitchenApi.kt`
+- `app/src/main/java/com/mashangkaifan/eat/data/AppRepository.kt`
+- `app/src/test/java/com/mashangkaifan/eat/data/SharedOrderRepositoryTest.kt`
+- `app/src/main/java/com/mashangkaifan/eat/data/local/Migrations.kt`

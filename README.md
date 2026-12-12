@@ -13,6 +13,7 @@
 - `SL-001` 本地 Room＋Preferences DataStore 持久化原型已完成源码、8 项 JVM 测试、APK 与 Lint 验收；真机重启验收仍待设备重新连接。
 - 111 张业务参考图及用户文字回复已整理为正式需求基线，**尚未把这些新需求宣称已实现**。
 - `SL-002` 切片 A～D 及限流加固已完成本地验证：后端 13 项、Android 30 项测试通过，APK、源码包和 SHA-256 已生成并复核；真机验收待设备连接与明确授权。不使用短信验证码。
+- `SL-003` 主实施块已完成本地验证：厨房分类、订单批次、权限／事务和 Android 共享订单页面；后端 18 项、Android 32 项测试通过。完整分类管理页与离线队列仍待补齐。
 - 不做价格、库存、支付、会员、广告、虚拟币或厨房克隆。
 
 ## 项目结构
@@ -53,7 +54,7 @@ bash scripts/wsl-build.sh :app:connectedDebugAndroidTest
 ```bash
 cd /home/makaiqi/projects/EAT
 bash scripts/pocketbase-install.sh  # 固定 v0.40.6 并核验 SHA-256
-bash scripts/backend-test.sh        # 13 项后端集成测试，无需真机
+bash scripts/backend-test.sh        # 18 项后端集成测试，无需真机
 bash scripts/backend-dev.sh         # 仅监听 127.0.0.1:8090
 ```
 

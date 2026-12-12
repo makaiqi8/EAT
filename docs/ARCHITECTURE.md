@@ -1,8 +1,8 @@
 # 《马上开饭》安卓原生与共享后端架构设计
 
-版本：0.2.0  
-日期：2026-12-12  
-状态：SL-002 切片 A～D 本地实现与交付已完成；真机验收待设备连接与明确授权。交付目录包含当前账号隔离版本。
+版本：0.3.0
+日期：2026-12-12
+状态：SL-003 主实施块已完成本地验证；真机与完整离线同步仍待后续验收。
 
 ## 1. 架构目标与边界
 
@@ -129,7 +129,7 @@ docs/
 | Recipe / Category / Ingredient / Step | kitchenId、状态、排序、公开范围；无价格、无库存 |
 | Gathering / GatheringMember | hostId、可见范围、状态、参与者；与厨房成员分离 |
 | OrderCart / OrderCartItem | ownerId、kitchenId 或 gatheringId、recipeId、数量；每人独立 |
-| Order / OrderBatch / OrderItem | 下单人、来源、状态、批次、菜名／规格／数量快照；无金额和库存快照 |
+| Order / OrderBatch / OrderItem | 主单 ID 与独立批次 ID、下单人、来源、状态、批次号、菜名／规格／数量快照、明细退菜状态；无金额和库存快照 |
 | ShoppingBasketItem | kitchenId、食材、来源、待买／已买；采购清单，无金额 |
 | FridgeItem / FridgeCategory | 类别、生产日、保质期、数量、单位、布局与排序 |
 | MealPlan / DayNote | kitchenId＋date、餐次、菜谱、数量、备注 |
@@ -192,7 +192,7 @@ docs/
 | Compose UI | 五个 Tab、核心流程、公开范围、长中文和无障碍 |
 | 真机 | 两账号不串数据、重启恢复、聚会双方订单可见、退出与注销 |
 
-切片 A～C 及限流加固后端现有 13 项集成测试，Android 现有 30 项 JVM 测试，覆盖认证、默认厨房、恢复码、角色权限、账号／厨房隔离、限流、2→3 迁移与 Compose 交互。编译成功不等于业务完成，JVM 内存数据库不等于真实进程恢复，本地后端不等于云部署，历史真机结果不等于新版本验证。
+SL-003 主实施块后端现有 18 项集成测试，Android 现有 32 项 JVM 测试，新增分类、订单批次、权限／事务、幂等、状态与退菜映射、Room 3→4 迁移和共享订单仓库覆盖。编译成功不等于业务完成，JVM 内存数据库不等于真实进程恢复，本地后端不等于云部署，历史真机结果不等于新版本验证。
 
 ## 13. 实施顺序
 

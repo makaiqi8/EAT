@@ -230,3 +230,28 @@
 - 未配置生产上传密钥，未执行真实 GitHub 签名 Draft Release 或 Google Play 上传。
 - 未连接安卓设备；真实进程重启、硬件 Keystore、视觉检查和真机交互仍未执行。
 - SL-003 尚未开始；后续按一个主实施块推进，减少继续细分为多个子切片。
+
+## SL-003 主实施块：厨房、分类与订单批次（2026-12-12）
+
+### 后端
+
+- `bash scripts/backend-test.sh`：18/18 通过，覆盖 SL-002 回归以及分类、订单批次、权限／事务、幂等、状态映射、退菜恢复和业务写限流。
+- 连续两批共用主单 ID 但批次 ID 独立；快照只含菜名、规格和数量，无价格或库存字段。
+- 普通成员只能读取自己的订单，创建者／管理员可管理全部；无效明细整笔回滚，`clientOpId` 重放不新增批次。
+- 全部明细退完主单取消，恢复明细后订单恢复接单；分类可换向，非空分类禁止删除。
+- 厨房写接口使用 PocketBase 原生独立限流桶；菜谱创建与连续批次共用配额，达到阈值返回 429，登录桶不受影响。
+
+### Android
+
+- `bash scripts/wsl-build.sh :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug :app:lintRelease`：BUILD SUCCESSFUL。
+- Android JVM：32/32 通过，0 失败、0 错误、0 跳过。新增共享订单仓库和 Room 3→4 迁移覆盖。
+- Room 4 保留主单 ID、独立批次 ID、批次号、取餐码、规格快照、明细状态和服务端项目 ID；旧订单按单批次保留。
+- 页面支持批次展示、角色管理入口、接单／出餐／取消出餐／取消订单和退菜恢复；所有网络调用仍在数据层，服务端重新校验权限。
+- Debug 与 Release Lint 均为 0 错误、16 条依赖版本提示；Release R8 与 AAB 构建成功。
+
+### 边界与未执行项
+
+- 主实施块不代表完整分类管理页、完整离线队列或 SL-003 全部页面已完成；未实现 WorkManager 唯一离线队列。
+- 未连接设备，未执行真实进程重启、硬件 Keystore、视觉检查或真机交互。
+- 最新 SL-003 提交待 GitHub CI／CodeQL 验证；不提前宣称远端全绿。
+- 可选 `tools/scrcpy-mcp` 的 70 条 Dependabot 告警仍未合并修复，不纳入本业务块完成声明。
