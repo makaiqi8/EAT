@@ -10,10 +10,9 @@ routerAdd("PATCH", "/api/eat/order-items/{itemId}", (e) => {
     item = e.app.findRecordById("order_items", e.request.pathValue("itemId"));
     batch = e.app.findRecordById("order_batches", item.getString("batchId"));
     order = e.app.findRecordById("orders", batch.getString("orderId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
-  if (order.getString("deletedAt") || !utils.isManager(utils.role(e.app, e.auth.id, order.getString("kitchenId")))) return utils.notFound(e);
+  } catch (_) { return utils.notFound(e); }
+  if (order.getString("deletedAt") || !utils.canManageOrder(e.app, e.auth.id, order)) return utils.notFound(e);
+  try { utils.assertOrderWritable(e.app, order); } catch (_) { return utils.conflict(e, "聚会已结束，历史订单只读。"); }
   const quantity = Number((e.requestInfo().body || {}).quantity);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return utils.badRequest(e, "明细数量需为 1～9999。 ");
   let result;
@@ -37,10 +36,9 @@ routerAdd("DELETE", "/api/eat/order-items/{itemId}", (e) => {
     item = e.app.findRecordById("order_items", e.request.pathValue("itemId"));
     batch = e.app.findRecordById("order_batches", item.getString("batchId"));
     order = e.app.findRecordById("orders", batch.getString("orderId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
-  if (order.getString("deletedAt") || !utils.isManager(utils.role(e.app, e.auth.id, order.getString("kitchenId")))) return utils.notFound(e);
+  } catch (_) { return utils.notFound(e); }
+  if (order.getString("deletedAt") || !utils.canManageOrder(e.app, e.auth.id, order)) return utils.notFound(e);
+  try { utils.assertOrderWritable(e.app, order); } catch (_) { return utils.conflict(e, "聚会已结束，历史订单只读。"); }
   let result;
   e.app.runInTransaction((txApp) => {
     const current = txApp.findRecordById("order_items", item.id);
@@ -66,7 +64,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/orders/bulk", (e) => {
     e.app.runInTransaction((txApp) => {
       for (const orderId of orderIds) {
         const order = txApp.findRecordById("orders", orderId);
-        if (order.getString("kitchenId") !== kitchenId) throw new Error("wrong kitchen");
+        if (order.getString("kitchenId") !== kitchenId || order.getString("gatheringId")) throw new Error("wrong kitchen");
         if (body.status === "DELETE") order.set("deletedAt", new Date().toISOString());
         else order.set("status", body.status);
         txApp.save(order);
@@ -75,7 +73,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/orders/bulk", (e) => {
   } catch (_) {
     return utils.conflict(e, "批量操作失败，订单归属已变化。 ");
   }
-  const records = e.app.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && deletedAt = ''", "-created", 0, 0, { kitchenId });
+  const records = e.app.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = '' && deletedAt = ''", "-created", 0, 0, { kitchenId });
   return e.json(200, { items: records.map((order) => utils.serializeOrder(e.app, order)) });
 });
 
@@ -84,11 +82,7 @@ routerAdd("POST", "/api/eat/recipes/{recipeId}/sort", (e) => {
   const utils = require(__hooks + "/eat_order_utils.js");
   const recipeUtils = require(__hooks + "/eat_recipe_utils.js");
   let recipe;
-  try {
-    recipe = e.app.findRecordById("recipes", e.request.pathValue("recipeId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
+  try { recipe = e.app.findRecordById("recipes", e.request.pathValue("recipeId")); } catch (_) { return utils.notFound(e); }
   const kitchenId = recipe.getString("kitchenId");
   if (recipe.getString("deletedAt") || !utils.isManager(utils.role(e.app, e.auth.id, kitchenId))) return utils.notFound(e);
   const direction = (e.requestInfo().body || {}).direction;
@@ -143,11 +137,7 @@ routerAdd("DELETE", "/api/eat/recipes/{recipeId}", (e) => {
   if (!e.auth) return e.unauthorizedError("需要登录后继续。", {});
   const utils = require(__hooks + "/eat_order_utils.js");
   let recipe;
-  try {
-    recipe = e.app.findRecordById("recipes", e.request.pathValue("recipeId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
+  try { recipe = e.app.findRecordById("recipes", e.request.pathValue("recipeId")); } catch (_) { return utils.notFound(e); }
   if (recipe.getString("deletedAt") || !utils.isManager(utils.role(e.app, e.auth.id, recipe.getString("kitchenId")))) return utils.notFound(e);
   recipe.set("deletedAt", new Date().toISOString());
   e.app.save(recipe);

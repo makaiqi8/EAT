@@ -30,11 +30,7 @@ routerAdd("PATCH", "/api/eat/categories/{categoryId}", (e) => {
   if (!e.auth) return e.unauthorizedError("需要登录后继续。", {});
   const utils = require(__hooks + "/eat_order_utils.js");
   let category;
-  try {
-    category = e.app.findRecordById("categories", e.request.pathValue("categoryId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
+  try { category = e.app.findRecordById("categories", e.request.pathValue("categoryId")); } catch (_) { return utils.notFound(e); }
   if (!utils.isManager(utils.role(e.app, e.auth.id, category.getString("kitchenId")))) return utils.notFound(e);
   const body = e.requestInfo().body || {};
   if (typeof body.name === "string") {
@@ -66,11 +62,7 @@ routerAdd("DELETE", "/api/eat/categories/{categoryId}", (e) => {
   if (!e.auth) return e.unauthorizedError("需要登录后继续。", {});
   const utils = require(__hooks + "/eat_order_utils.js");
   let category;
-  try {
-    category = e.app.findRecordById("categories", e.request.pathValue("categoryId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
+  try { category = e.app.findRecordById("categories", e.request.pathValue("categoryId")); } catch (_) { return utils.notFound(e); }
   const kitchenId = category.getString("kitchenId");
   if (!utils.isManager(utils.role(e.app, e.auth.id, kitchenId))) return utils.notFound(e);
   const recipes = e.app.findRecordsByFilter("recipes", "kitchenId = {:kitchenId} && category = {:category} && deletedAt = ''", "", 1, 0, { kitchenId, category: category.getString("name") });
@@ -86,7 +78,7 @@ routerAdd("GET", "/api/eat/kitchens/{kitchenId}/orders", (e) => {
   const role = utils.role(e.app, e.auth.id, kitchenId);
   if (!role) return utils.notFound(e);
   const manager = utils.isManager(role);
-  const filter = manager ? "kitchenId = {:kitchenId} && deletedAt = ''" : "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''";
+  const filter = manager ? "kitchenId = {:kitchenId} && gatheringId = '' && deletedAt = ''" : "kitchenId = {:kitchenId} && gatheringId = '' && ownerId = {:ownerId} && deletedAt = ''";
   const records = e.app.findRecordsByFilter("orders", filter, "-created", 0, 0, { kitchenId, ownerId: e.auth.id });
   return e.json(200, { items: records.map((order) => utils.serializeOrder(e.app, order)) });
 });
@@ -105,12 +97,11 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
   try {
     const duplicate = e.app.findFirstRecordByFilter("order_batches", "clientOpId = {:clientOpId}", { clientOpId });
     if (duplicate) {
-      if (duplicate.getString("ownerId") !== e.auth.id || duplicate.getString("kitchenId") !== kitchenId) return utils.conflict(e, "幂等标识已被其他订单使用。");
+      if (duplicate.getString("ownerId") !== e.auth.id || duplicate.getString("kitchenId") !== kitchenId || duplicate.getString("gatheringId")) return utils.conflict(e, "幂等标识已被其他订单使用。");
       const order = e.app.findRecordById("orders", duplicate.getString("orderId"));
       return e.json(200, utils.serializeOrder(e.app, order));
     }
   } catch (_) {}
-
   let result;
   try {
     e.app.runInTransaction((txApp) => {
@@ -120,43 +111,31 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
         const quantity = Number(input.quantity);
         if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) throw new Error("invalid quantity");
         let recipe;
-        try {
-          recipe = txApp.findRecordById("recipes", input.recipeId);
-        } catch (_) {
-          throw new Error("invalid recipe");
-        }
+        try { recipe = txApp.findRecordById("recipes", input.recipeId); } catch (_) { throw new Error("invalid recipe"); }
         if (recipe.getString("kitchenId") !== kitchenId || recipe.getString("status") !== "PUBLISHED") throw new Error("invalid recipe");
-        sanitized.push({
-          recipeId: recipe.id,
-          titleSnapshot: recipe.getString("title"),
-          specSnapshot: typeof input.specSnapshot === "string" ? input.specSnapshot.trim().slice(0, 120) : "",
-          quantity,
-        });
+        sanitized.push({ recipeId: recipe.id, titleSnapshot: recipe.getString("title"), specSnapshot: typeof input.specSnapshot === "string" ? input.specSnapshot.trim().slice(0, 120) : "", quantity });
       }
-
       let order;
-      const existing = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && ownerId = {:ownerId} && deletedAt = ''", "-created", 1, 0, { kitchenId, ownerId: e.auth.id });
+      const existing = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId} && gatheringId = '' && ownerId = {:ownerId} && deletedAt = ''", "-created", 1, 0, { kitchenId, ownerId: e.auth.id });
       if (existing.length) {
         order = existing[0];
         if (order.getString("status") === "CANCELLED") throw new Error("cancelled order");
-        if (order.getString("status") === "COMPLETED") {
-          order.set("status", "ACCEPTED");
-          txApp.save(order);
-        }
+        if (order.getString("status") === "COMPLETED") { order.set("status", "ACCEPTED"); txApp.save(order); }
       } else {
         const latest = txApp.findRecordsByFilter("orders", "kitchenId = {:kitchenId}", "-pickupCode", 1, 0, { kitchenId });
         order = new Record(txApp.findCollectionByNameOrId("orders"));
         order.set("kitchenId", kitchenId);
+        order.set("gatheringId", "");
         order.set("ownerId", e.auth.id);
         order.set("pickupCode", latest.length ? latest[0].getInt("pickupCode") + 1 : 1000);
         order.set("status", "PENDING");
         txApp.save(order);
       }
-
       const previous = txApp.findRecordsByFilter("order_batches", "orderId = {:orderId}", "", 0, 0, { orderId: order.id });
       const batch = new Record(txApp.findCollectionByNameOrId("order_batches"));
       batch.set("orderId", order.id);
       batch.set("kitchenId", kitchenId);
+      batch.set("gatheringId", "");
       batch.set("ownerId", e.auth.id);
       batch.set("clientOpId", clientOpId);
       batch.set("batchNumber", previous.length + 1);
@@ -176,7 +155,7 @@ routerAdd("POST", "/api/eat/kitchens/{kitchenId}/order-batches", (e) => {
   } catch (error) {
     try {
       const duplicate = e.app.findFirstRecordByFilter("order_batches", "clientOpId = {:clientOpId}", { clientOpId });
-      if (duplicate && duplicate.getString("ownerId") === e.auth.id && duplicate.getString("kitchenId") === kitchenId) {
+      if (duplicate && duplicate.getString("ownerId") === e.auth.id && duplicate.getString("kitchenId") === kitchenId && !duplicate.getString("gatheringId")) {
         const order = e.app.findRecordById("orders", duplicate.getString("orderId"));
         return e.json(200, utils.serializeOrder(e.app, order));
       }
@@ -192,14 +171,11 @@ routerAdd("POST", "/api/eat/orders/{orderId}/status", (e) => {
   if (!e.auth) return e.unauthorizedError("需要登录后继续。", {});
   const utils = require(__hooks + "/eat_order_utils.js");
   let order;
-  try {
-    order = e.app.findRecordById("orders", e.request.pathValue("orderId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
-  if (!utils.isManager(utils.role(e.app, e.auth.id, order.getString("kitchenId")))) return utils.notFound(e);
+  try { order = e.app.findRecordById("orders", e.request.pathValue("orderId")); } catch (_) { return utils.notFound(e); }
+  if (order.getString("deletedAt") || !utils.canManageOrder(e.app, e.auth.id, order)) return utils.notFound(e);
   const body = e.requestInfo().body || {};
   if (!["PENDING", "ACCEPTED", "COMPLETED", "CANCELLED"].includes(body.status)) return utils.badRequest(e, "订单状态无效。");
+  try { utils.assertOrderWritable(e.app, order); } catch (_) { return utils.conflict(e, "聚会已结束，历史订单只读。"); }
   order.set("status", body.status);
   e.app.save(order);
   return e.json(200, utils.serializeOrder(e.app, order));
@@ -215,10 +191,9 @@ routerAdd("POST", "/api/eat/order-items/{itemId}/cancellation", (e) => {
     item = e.app.findRecordById("order_items", e.request.pathValue("itemId"));
     batch = e.app.findRecordById("order_batches", item.getString("batchId"));
     order = e.app.findRecordById("orders", batch.getString("orderId"));
-  } catch (_) {
-    return utils.notFound(e);
-  }
-  if (!utils.isManager(utils.role(e.app, e.auth.id, order.getString("kitchenId")))) return utils.notFound(e);
+  } catch (_) { return utils.notFound(e); }
+  if (order.getString("deletedAt") || !utils.canManageOrder(e.app, e.auth.id, order)) return utils.notFound(e);
+  try { utils.assertOrderWritable(e.app, order); } catch (_) { return utils.conflict(e, "聚会已结束，历史订单只读。"); }
   const body = e.requestInfo().body || {};
   const cancelled = body.cancelled === true;
   let result;
@@ -232,11 +207,8 @@ routerAdd("POST", "/api/eat/order-items/{itemId}/cancellation", (e) => {
       activeCount += txApp.findRecordsByFilter("order_items", "batchId = {:batchId} && status = 'ACTIVE'", "", 0, 0, { batchId: currentBatch.id }).length;
     }
     const currentOrder = txApp.findRecordById("orders", order.id);
-    if (activeCount === 0) {
-      currentOrder.set("status", "CANCELLED");
-    } else if (currentOrder.getString("status") === "CANCELLED") {
-      currentOrder.set("status", "ACCEPTED");
-    }
+    if (activeCount === 0) currentOrder.set("status", "CANCELLED");
+    else if (currentOrder.getString("status") === "CANCELLED") currentOrder.set("status", "ACCEPTED");
     txApp.save(currentOrder);
     result = utils.serializeOrder(txApp, currentOrder);
   });
