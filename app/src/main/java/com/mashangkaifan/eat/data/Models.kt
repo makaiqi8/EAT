@@ -14,13 +14,23 @@ data class Recipe(
     val steps: List<String> = emptyList(),
 )
 
-data class CartItem(val recipeId: String, val quantity: Int)
+data class CartItem(
+    val recipeId: String,
+    val quantity: Int,
+    val id: String = "",
+    val titleSnapshot: String = "",
+    val specSnapshot: String = "",
+    val status: String = "ACTIVE",
+)
 
 data class Order(
     val id: String,
     val items: List<CartItem>,
     val createdAt: String,
     val status: String,
+    val batchId: String = id,
+    val batchNumber: Int = 1,
+    val pickupCode: String = id,
 ) {
     val itemCount: Int get() = items.sumOf { it.quantity }
 }
@@ -69,6 +79,7 @@ data class AppUiState(
     val themeColor: Long = 0xFFC84C35,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = false,
+    val canManageKitchen: Boolean = false,
 ) {
     val cartCount: Int get() = cart.sumOf { it.quantity }
     val visibleRecipes: List<Recipe> get() = recipes.filter { recipe ->

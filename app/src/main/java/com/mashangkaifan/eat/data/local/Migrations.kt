@@ -230,3 +230,64 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         statements.forEach(db::execSQL)
     }
 }
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `new_orders`")
+        db.execSQL("DROP TABLE IF EXISTS `new_order_items`")
+        db.execSQL(
+            """
+            CREATE TABLE `new_orders` (
+                `id` TEXT NOT NULL,
+                `orderId` TEXT NOT NULL,
+                `batchNumber` INTEGER NOT NULL,
+                `pickupCode` TEXT NOT NULL,
+                `ownerId` TEXT NOT NULL,
+                `kitchenId` TEXT NOT NULL,
+                `clientOpId` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `createdAt` TEXT NOT NULL,
+                `version` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `new_orders`
+            SELECT `id`, `id`, 1, `id`, `ownerId`, `kitchenId`, `clientOpId`, `status`, `createdAt`, `version`
+            FROM `orders`
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE `new_order_items` (
+                `orderId` TEXT NOT NULL,
+                `recipeId` TEXT NOT NULL,
+                `titleSnapshot` TEXT NOT NULL,
+                `specSnapshot` TEXT NOT NULL,
+                `quantity` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `serverId` TEXT NOT NULL,
+                PRIMARY KEY(`orderId`, `recipeId`),
+                FOREIGN KEY(`orderId`) REFERENCES `orders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `new_order_items`
+            SELECT `orderId`, `recipeId`, `titleSnapshot`, '', `quantity`, 'ACTIVE', ''
+            FROM `order_items`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `order_items`")
+        db.execSQL("DROP TABLE `orders`")
+        db.execSQL("ALTER TABLE `new_orders` RENAME TO `orders`")
+        db.execSQL("ALTER TABLE `new_order_items` RENAME TO `order_items`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_orders_ownerId_kitchenId` ON `orders` (`ownerId`, `kitchenId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_orders_clientOpId` ON `orders` (`clientOpId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_orders_orderId` ON `orders` (`orderId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_order_items_orderId` ON `order_items` (`orderId`)")
+    }
+}

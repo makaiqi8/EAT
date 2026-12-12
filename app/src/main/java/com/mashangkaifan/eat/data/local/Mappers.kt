@@ -52,18 +52,31 @@ fun Recipe.toStepEntities(): List<StepEntity> = steps.mapIndexed { index, body -
 }
 
 fun CartItemEntity.toCartItem(): CartItem = CartItem(recipeId, quantity)
-fun OrderItemEntity.toCartItem(): CartItem = CartItem(recipeId, quantity)
+fun OrderItemEntity.toCartItem(): CartItem = CartItem(
+    recipeId = recipeId,
+    quantity = quantity,
+    id = serverId,
+    titleSnapshot = titleSnapshot,
+    specSnapshot = specSnapshot,
+    status = status,
+)
 fun CartItem.toEntity(ownerId: String, kitchenId: String): CartItemEntity = CartItemEntity(ownerId, kitchenId, recipeId, quantity)
 
 fun OrderWithItems.toOrder(): Order = Order(
-    id = order.id,
+    id = order.orderId,
+    batchId = order.id,
+    batchNumber = order.batchNumber,
+    pickupCode = order.pickupCode,
     items = items.map { it.toCartItem() },
     createdAt = order.createdAt,
     status = order.status,
 )
 
 fun Order.toEntity(ownerId: String, kitchenId: String, clientOpId: String): OrderEntity = OrderEntity(
-    id = id,
+    id = batchId,
+    orderId = id,
+    batchNumber = batchNumber,
+    pickupCode = pickupCode,
     ownerId = ownerId,
     kitchenId = kitchenId,
     clientOpId = clientOpId,
@@ -72,12 +85,15 @@ fun Order.toEntity(ownerId: String, kitchenId: String, clientOpId: String): Orde
 )
 
 fun Order.toItemEntities(recipes: List<Recipe>): List<OrderItemEntity> = items.map { item ->
-    val recipe = recipes.first { it.id == item.recipeId }
+    val recipe = recipes.firstOrNull { it.id == item.recipeId }?.title ?: item.recipeId
     OrderItemEntity(
-        orderId = id,
+        orderId = batchId,
         recipeId = item.recipeId,
-        titleSnapshot = recipe.title,
+        titleSnapshot = item.titleSnapshot.ifBlank { recipe },
+        specSnapshot = item.specSnapshot,
         quantity = item.quantity,
+        status = item.status,
+        serverId = item.id,
     )
 }
 

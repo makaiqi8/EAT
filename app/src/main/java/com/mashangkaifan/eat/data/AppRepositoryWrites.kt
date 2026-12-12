@@ -5,6 +5,8 @@ import com.mashangkaifan.eat.data.local.CartItemEntity
 import com.mashangkaifan.eat.data.local.toEntity
 import com.mashangkaifan.eat.data.local.toIngredientEntities
 import com.mashangkaifan.eat.data.local.toStepEntities
+import com.mashangkaifan.eat.data.orders.ApiRecipeWrite
+import com.mashangkaifan.eat.data.orders.toDomainRecipe
 import java.util.UUID
 
 suspend fun AppRepository.addToCart(recipeId: String) {
@@ -73,6 +75,26 @@ suspend fun AppRepository.addRecipe(
         return null
     }
     val scope = currentScope()
+    if (kitchenApi != null && scope.ownerId != LegacyDemoScope.ownerId) {
+        val session = sessionStore.current() ?: return null
+        val remote = kitchenApi.createRecipe(
+            session.token,
+            scope.kitchenId,
+            ApiRecipeWrite(
+                title = name.trim(),
+                description = description.trim(),
+                category = category.trim().ifBlank { "未分类" },
+            ),
+        )
+        val recipe = remote.toDomainRecipe()
+        database.recipeDao().upsertRecipe(
+            recipe = recipe.toEntity(scope.ownerId, scope.kitchenId),
+            ingredients = emptyList(),
+            steps = emptyList(),
+        )
+        showMessage("菜谱已保存到厨房")
+        return remote.id
+    }
     val id = "local-${UUID.randomUUID()}"
     val recipe = Recipe(
         id = id,

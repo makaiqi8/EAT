@@ -18,7 +18,7 @@ import androidx.room.RoomDatabase
         SeedMetadataEntity::class,
         KitchenEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class EatDatabase : RoomDatabase() {

@@ -12,12 +12,18 @@ import com.mashangkaifan.eat.data.AppUiState
 import com.mashangkaifan.eat.data.Order
 import com.mashangkaifan.eat.ui.AppActions
 import com.mashangkaifan.eat.ui.components.*
+import com.mashangkaifan.eat.ui.theme.MutedInk
 
 @Composable
 fun OrdersScreen(state: AppUiState, actions: AppActions, onGoHome: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf("全部") }
+    LaunchedEffect(state.ownerId, state.kitchenId) { actions.refreshKitchen() }
     val orders = state.orders.filter {
-        filter == "全部" || (filter == "进行中" && it.status != "已完成") || (filter == "已完成" && it.status == "已完成")
+        when (filter) {
+            "进行中" -> it.status != "COMPLETED" && it.status != "CANCELLED"
+            "已完成" -> it.status == "COMPLETED"
+            else -> true
+        }
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("厨房订单")
@@ -30,9 +36,9 @@ fun OrdersScreen(state: AppUiState, actions: AppActions, onGoHome: () -> Unit) {
             if (orders.isEmpty()) {
                 item { EmptyState("还没有这类订单", "去菜谱里挑几道喜欢的菜，厨房马上准备。", actionText = "去选菜", onAction = onGoHome) }
             } else {
-                items(orders, key = { it.id }) { order ->
-                    OrderCard(order, state, onRepeat = {
-                        actions.repeatOrder(order.id)
+                items(orders, key = { it.batchId }) { order ->
+                    OrderCard(order, state, actions, onRepeat = {
+                        actions.repeatOrder(order.batchId)
                         onGoHome()
                     })
                 }
@@ -42,26 +48,58 @@ fun OrdersScreen(state: AppUiState, actions: AppActions, onGoHome: () -> Unit) {
 }
 
 @Composable
-private fun OrderCard(order: Order, state: AppUiState, onRepeat: () -> Unit) {
+private fun OrderCard(order: Order, state: AppUiState, actions: AppActions, onRepeat: () -> Unit) {
+    val statusLabel = when (order.status) {
+        "PENDING" -> "待接单"
+        "ACCEPTED" -> "已接单"
+        "COMPLETED" -> "已完成"
+        "CANCELLED" -> "已取消"
+        else -> order.status
+    }
     JellyTile(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
             Row(Modifier.fillMaxWidth()) {
-                Text(order.id, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                InfoChip(order.status)
+                Text("取餐码 ${order.pickupCode} · 第 ${order.batchNumber} 批", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                InfoChip(statusLabel)
             }
-            Text(order.createdAt, style = MaterialTheme.typography.bodySmall, color = com.mashangkaifan.eat.ui.theme.MutedInk)
+            Text(order.createdAt, style = MaterialTheme.typography.bodySmall, color = MutedInk)
             Spacer(Modifier.height(12.dp))
             order.items.forEach { item ->
                 val recipe = state.recipes.firstOrNull { it.id == item.recipeId }
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text("${recipe?.title ?: "已下架菜谱"}  × ${item.quantity}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text("共 ${item.quantity} 份", style = MaterialTheme.typography.bodyMedium)
+                val title = item.titleSnapshot.ifBlank { recipe?.title ?: "已下架菜谱" }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$title  × ${item.quantity}", style = MaterialTheme.typography.bodyMedium)
+                        if (item.specSnapshot.isNotBlank()) {
+                            Text(item.specSnapshot, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                        }
+                    }
+                    if (item.status == "CANCELLED") InfoChip("已退菜")
+                    if (state.canManageKitchen && item.id.isNotBlank()) {
+                        TextButton(onClick = { actions.toggleOrderItemCancelled(item.id) }) {
+                            Text(if (item.status == "CANCELLED") "恢复" else "退菜")
+                        }
+                    }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("共 ${order.itemCount} 份", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                PillButton("再次点菜", onRepeat)
+            Text("本批共 ${order.itemCount} 份", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            if (state.canManageKitchen) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (order.status) {
+                        "PENDING" -> PillButton("接单", { actions.updateOrderStatus(order.id, "ACCEPTED") })
+                        "ACCEPTED" -> PillButton("出餐", { actions.updateOrderStatus(order.id, "COMPLETED") })
+                        "COMPLETED" -> OutlinedButton(onClick = { actions.updateOrderStatus(order.id, "ACCEPTED") }) { Text("取消出餐") }
+                    }
+                    if (order.status != "CANCELLED") {
+                        TextButton(onClick = { actions.updateOrderStatus(order.id, "CANCELLED") }) { Text("取消订单") }
+                    }
+                }
+            }
+            if (order.status != "CANCELLED") {
+                Spacer(Modifier.height(8.dp))
+                PillButton("按本批再次点菜", onRepeat)
             }
         }
     }

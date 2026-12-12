@@ -36,4 +36,10 @@ interface OrderDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrderItems(items: List<OrderItemEntity>)
+
+    @Query("DELETE FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId")
+    suspend fun deleteOrders(ownerId: String, kitchenId: String)
+
+    @Query("DELETE FROM orders WHERE ownerId = :ownerId AND kitchenId = :kitchenId AND orderId = :orderId")
+    suspend fun deleteOrder(ownerId: String, kitchenId: String, orderId: String)
 }

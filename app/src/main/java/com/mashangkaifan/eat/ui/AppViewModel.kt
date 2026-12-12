@@ -31,6 +31,9 @@ interface AppActions {
     fun removeCartItem(recipeId: String)
     fun clearCart()
     suspend fun submitOrder(): Boolean
+    fun refreshKitchen()
+    fun updateOrderStatus(orderId: String, status: String)
+    fun toggleOrderItemCancelled(itemId: String)
     fun repeatOrder(orderId: String)
     fun addMeal(date: String, slot: String, recipeId: String)
     fun removeMeal(date: String, slot: String)
@@ -69,7 +72,39 @@ class AppViewModel @Inject constructor(
     override fun clearCart() {
         viewModelScope.launch { repository.clearCart() }
     }
-    override suspend fun submitOrder(): Boolean = repository.submitOrder()
+    override suspend fun submitOrder(): Boolean = try {
+        repository.submitOrder()
+    } catch (error: Exception) {
+        repository.showMessage(error.message ?: "订单提交失败，请稍后重试")
+        false
+    }
+    override fun refreshKitchen() {
+        viewModelScope.launch {
+            try {
+                repository.refreshKitchen()
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "厨房数据刷新失败，请稍后重试")
+            }
+        }
+    }
+    override fun updateOrderStatus(orderId: String, status: String) {
+        viewModelScope.launch {
+            try {
+                repository.updateOrderStatus(orderId, status)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "订单状态更新失败")
+            }
+        }
+    }
+    override fun toggleOrderItemCancelled(itemId: String) {
+        viewModelScope.launch {
+            try {
+                repository.toggleOrderItemCancelled(itemId)
+            } catch (error: Exception) {
+                repository.showMessage(error.message ?: "订单明细更新失败")
+            }
+        }
+    }
     override fun repeatOrder(orderId: String) {
         viewModelScope.launch { repository.repeatOrder(orderId) }
     }
