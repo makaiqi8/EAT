@@ -15,6 +15,8 @@ interface SocialDao {
     fun observeGatherings(ownerId: String): Flow<List<GatheringEntity>>
     @Query("SELECT * FROM gathering_members WHERE cacheOwnerId = :ownerId AND gatheringId = :gatheringId")
     fun observeMembers(ownerId: String, gatheringId: String): Flow<List<GatheringMemberEntity>>
+    @Query("SELECT * FROM gathering_members WHERE cacheOwnerId = :ownerId")
+    fun observeAllMembers(ownerId: String): Flow<List<GatheringMemberEntity>>
     @Query("SELECT * FROM gathering_recipes WHERE cacheOwnerId = :ownerId AND gatheringId = :gatheringId")
     fun observeGatheringRecipes(ownerId: String, gatheringId: String): Flow<List<GatheringRecipeEntity>>
 
