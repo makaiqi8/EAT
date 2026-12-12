@@ -56,6 +56,7 @@ class PocketBaseServer:
             args.append(f"--migrationsDir={MIGRATIONS}")
         self.process = subprocess.Popen(args, cwd=ROOT, env=env, stdout=self.log_file,
                                         stderr=subprocess.STDOUT)
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         self._wait_until_ready()
 
     def _wait_until_ready(self):
@@ -86,7 +87,7 @@ class PocketBaseServer:
             headers["Authorization"] = token
         request = urllib.request.Request(self.origin + path, data=payload, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with self.opener.open(request, timeout=10) as response:
                 raw = response.read()
                 return response.status, json.loads(raw) if raw else None
         except urllib.error.HTTPError as error:
