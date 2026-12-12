@@ -23,7 +23,7 @@ Actions 全部固定到完整提交 SHA；`GITHUB_TOKEN` 顶层只有 `contents:
 
 Compose Robolectric 测试只在当前支持的 Debug 变体执行；Release 通过 R8、AAB 和 Lint 验证。未把依赖 Debug 测试清单的 UI 测试复制到 Release 变体。
 
-CodeQL 的 Gradle 编译只对依赖下载／网络错误重试一次，间隔 15 秒；真实源码编译错误不重试，避免用反复运行掩盖代码问题。
+Gradle 的依赖下载／网络错误最多尝试三次，按 15／30 秒退避；真实源码编译或测试错误不重试，避免用反复运行掩盖代码问题。
 
 ## 本地对应命令
 
